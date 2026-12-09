@@ -11,7 +11,7 @@ interface ImportSummary {
   balance: string;
 }
 
-export function StatementUpload({ accountId }: { accountId: string }) {
+export function StatementUpload({ accountId }: { accountId?: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
@@ -20,7 +20,7 @@ export function StatementUpload({ accountId }: { accountId: string }) {
     event.preventDefault();
     const form = event.currentTarget;
     const file = (form.elements.namedItem('file') as HTMLInputElement).files?.[0];
-    if (!file) return;
+    if (!file || !accountId) return;
 
     setLoading(true);
     setMessage(null);
@@ -67,11 +67,12 @@ export function StatementUpload({ accountId }: { accountId: string }) {
           type="file"
           accept=".xlsx"
           required
-          className="text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
+          disabled={!accountId || loading}
+          className="text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200 disabled:opacity-50"
         />
         <button
           type="submit"
-          disabled={loading}
+          disabled={!accountId || loading}
           className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-50"
         >
           <Upload className="w-4 h-4" />

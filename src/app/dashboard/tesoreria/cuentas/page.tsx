@@ -40,12 +40,6 @@ export default async function CuentasPage({
         <div className="flex gap-3">
           <NewAccountButton />
           {hasLinked && <SyncButton />}
-          <a
-            href="/api/bank/connect"
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
-          >
-            Conectar banco
-          </a>
         </div>
       </div>
 
@@ -64,7 +58,8 @@ export default async function CuentasPage({
       {accounts.length === 0 ? (
         <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
           <h3 className="text-lg font-semibold text-gray-900 mb-2">No hay cuentas</h3>
-          <p className="text-gray-600">Crea una cuenta con &quot;Nueva cuenta&quot; o conecta tu banco</p>
+          <p className="text-gray-600 mb-4">Crea tu primera cuenta bancaria para empezar</p>
+          <NewAccountButton />
         </div>
       ) : (
         <>

@@ -2,6 +2,7 @@ import { asc, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bankAccounts, bankTransactions } from '@/lib/db/schema';
 import { StatementUpload } from '@/components/bank/statement-upload';
+import { AccountSelector } from '@/components/bank/account-selector';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,46 +34,38 @@ export default async function MovimientosPage({
         <p className="text-gray-600 mt-2">Selecciona una cuenta para ver y cargar sus movimientos</p>
       </div>
 
-      <form method="get" className="flex gap-3 items-center">
-        <select
-          name="account"
-          defaultValue={selected?.id ?? ''}
-          className="px-3 py-2 border border-gray-300 rounded-md bg-white min-w-72"
-        >
-          <option value="" disabled>
-            Selecciona una cuenta
-          </option>
-          {accounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} ({account.bankName ?? 'Banco'} · •••• {account.iban.slice(-4)})
-            </option>
-          ))}
-        </select>
-        <button type="submit" className="px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50">
-          Ver
-        </button>
-      </form>
-
-      {accounts.length === 0 && (
+      {accounts.length === 0 ? (
         <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
           <p className="text-gray-600">Primero crea una cuenta en Tesorería → Cuentas</p>
         </div>
+      ) : (
+        <AccountSelector
+          accounts={accounts.map((account) => ({
+            id: account.id,
+            name: account.name,
+            bankName: account.bankName,
+            iban: account.iban,
+          }))}
+          selectedId={selected?.id}
+        />
       )}
 
       {selected && (
-        <>
-          <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500">{selected.name}</p>
-              <p className="text-3xl font-bold text-gray-900 mt-1">
-                {selected.balance !== null ? eur.format(Number(selected.balance)) : 'Sin saldo'}
-              </p>
-            </div>
-            <p className="text-sm text-gray-500">{movements.length} movimiento(s)</p>
+        <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-sm text-gray-500">{selected.name}</p>
+            <p className="text-3xl font-bold text-gray-900 mt-1">
+              {selected.balance !== null ? eur.format(Number(selected.balance)) : 'Sin saldo'}
+            </p>
           </div>
+          <p className="text-sm text-gray-500">{movements.length} movimiento(s)</p>
+        </div>
+      )}
 
-          <StatementUpload accountId={selected.id} />
+      {accounts.length > 0 && <StatementUpload accountId={selected?.id} />}
 
+      {selected && (
+        <>
           {movements.length === 0 ? (
             <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
               <p className="text-gray-600">Esta cuenta todavía no tiene movimientos</p>
