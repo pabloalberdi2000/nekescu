@@ -1,0 +1,180 @@
+import { and, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
+import { db } from '@/lib/db';
+import {
+  bankTransactions,
+  companies,
+  contacts,
+  invoices,
+  processedEmails,
+  reconciliations,
+} from '@/lib/db/schema';
+import { extractInvoice, ExtractedInvoice } from '@/lib/ai/extract-invoice';
+import { downloadAttachment, getPdfAttachments, listCandidateMessageIds } from '@/lib/gmail/expenses';
+import { uploadInvoicePdf } from '@/lib/storage/invoices';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MATCH_WINDOW_DAYS = 30;
+
+export interface ExpenseSummary {
+  messagesChecked: number;
+  imported: number;
+  skipped: number;
+  linked: number;
+  errors: number;
+}
+
+const money = (value: number) => value.toFixed(2);
+
+async function findOrCreateSupplier(companyId: string, data: ExtractedInvoice) {
+  const nif = data.issuerNif?.replace(/\s+/g, '').toUpperCase() || null;
+  const name = data.issuerName?.trim() || nif || 'Proveedor sin nombre';
+
+  if (nif) {
+    const [existing] = await db
+      .select()
+      .from(contacts)
+      .where(and(eq(contacts.companyId, companyId), eq(contacts.nif, nif)));
+    if (existing) return existing.id;
+  }
+
+  const [created] = await db
+    .insert(contacts)
+    .values({ companyId, type: 'supplier', name, nif })
+    .returning();
+  return created.id;
+}
+
+async function createReceivedInvoice(companyId: string, data: ExtractedInvoice, pdf: Buffer) {
+  const contactId = await findOrCreateSupplier(companyId, data);
+
+  const [duplicate] = await db
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.companyId, companyId),
+        eq(invoices.type, 'received'),
+        eq(invoices.invoiceNumber, data.invoiceNumber!),
+        eq(invoices.contactId, contactId)
+      )
+    );
+  if (duplicate) return { invoiceId: null, duplicate: true };
+
+  const total = data.total!;
+  const vatAmount = data.vatAmount ?? 0;
+  const subtotal = data.subtotal ?? total - vatAmount;
+
+  const [invoice] = await db
+    .insert(invoices)
+    .values({
+      companyId,
+      type: 'received',
+      status: 'pending',
+      contactId,
+      invoiceNumber: data.invoiceNumber,
+      series: data.series,
+      issueDate: new Date(data.issueDate!),
+      dueDate: data.dueDate ? new Date(data.dueDate) : null,
+      subtotal: money(subtotal),
+      taxBase: money(subtotal),
+      vatRate: money(data.vatRate ?? 0),
+      vatAmount: money(vatAmount),
+      irpfAmount: money(data.irpfAmount ?? 0),
+      total: money(total),
+      concept: data.concept,
+    })
+    .returning();
+
+  const pdfPath = await uploadInvoicePdf(companyId, invoice.id, pdf);
+  await db.update(invoices).set({ pdfPath }).where(eq(invoices.id, invoice.id));
+
+  return { invoiceId: invoice.id, duplicate: false };
+}
+
+async function linkToMovement(invoiceId: string, data: ExtractedInvoice) {
+  const issue = new Date(data.issueDate!).getTime();
+  const from = new Date(issue - MATCH_WINDOW_DAYS * DAY_MS);
+  const to = new Date(issue + MATCH_WINDOW_DAYS * DAY_MS);
+
+  const candidates = await db
+    .select({ id: bankTransactions.id })
+    .from(bankTransactions)
+    .leftJoin(reconciliations, eq(reconciliations.transactionId, bankTransactions.id))
+    .where(
+      and(
+        eq(bankTransactions.type, 'debit'),
+        eq(bankTransactions.amount, money(data.total!)),
+        gte(bankTransactions.transactionDate, from),
+        lte(bankTransactions.transactionDate, to),
+        isNull(reconciliations.id)
+      )
+    );
+
+  if (candidates.length !== 1) return false;
+
+  const transactionId = candidates[0].id;
+  await db.insert(reconciliations).values({ transactionId, invoiceId, matchType: 'auto' });
+  await db
+    .update(bankTransactions)
+    .set({ reconciled: true, reconciledAt: new Date() })
+    .where(eq(bankTransactions.id, transactionId));
+  return true;
+}
+
+export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
+  const companyId = process.env.DEFAULT_COMPANY_ID!;
+  const [company] = await db.select().from(companies).where(eq(companies.id, companyId));
+  const ourNif = company?.nif ?? '';
+
+  const candidateIds = await listCandidateMessageIds(days);
+  const alreadyProcessed = candidateIds.length
+    ? await db
+        .select({ messageId: processedEmails.messageId })
+        .from(processedEmails)
+        .where(inArray(processedEmails.messageId, candidateIds))
+    : [];
+  const done = new Set(alreadyProcessed.map((row) => row.messageId));
+  const pending = candidateIds.filter((id) => !done.has(id));
+
+  const summary: ExpenseSummary = { messagesChecked: pending.length, imported: 0, skipped: 0, linked: 0, errors: 0 };
+
+  for (const messageId of pending) {
+    try {
+      let invoiceId: string | null = null;
+      let note: string | null = null;
+
+      for (const attachment of await getPdfAttachments(messageId)) {
+        const pdf = await downloadAttachment(messageId, attachment.attachmentId);
+        const data = await extractInvoice(pdf, ourNif);
+
+        if (!data.isInvoice || !data.invoiceNumber || !data.issueDate || data.total === null) {
+          note = 'PDF sin datos de factura';
+          continue;
+        }
+
+        const result = await createReceivedInvoice(companyId, data, pdf);
+        if (result.duplicate) {
+          note = 'factura ya existente';
+          continue;
+        }
+
+        invoiceId = result.invoiceId;
+        summary.imported++;
+        if (await linkToMovement(invoiceId!, data)) summary.linked++;
+      }
+
+      await db.insert(processedEmails).values({
+        messageId,
+        status: invoiceId ? 'imported' : 'skipped',
+        invoiceId,
+        note: invoiceId ? null : note ?? 'sin PDF de factura',
+      });
+      if (!invoiceId) summary.skipped++;
+    } catch (error) {
+      summary.errors++;
+      console.error(`[expenses] Error procesando el correo ${messageId}:`, error);
+    }
+  }
+
+  return summary;
+}

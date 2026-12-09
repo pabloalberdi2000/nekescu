@@ -205,6 +205,16 @@ export const reconciliations = pgTable('reconciliations', {
   updatedAt: timestamp('updated_at').defaultNow(),
 });
 
+// ============ EMAILS PROCESADOS (facturas recibidas por correo) ============
+export const processedEmails = pgTable('processed_emails', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  messageId: text('message_id').notNull().unique(),
+  status: text('status').notNull(),
+  invoiceId: uuid('invoice_id').references(() => invoices.id, { onDelete: 'set null' }),
+  note: text('note'),
+  processedAt: timestamp('processed_at').defaultNow(),
+});
+
 // ============ APP SETTINGS (tokens de integraciones) ============
 export const appSettings = pgTable('app_settings', {
   key: text('key').primaryKey(),
