@@ -7,13 +7,13 @@ import { eq } from 'drizzle-orm';
 // GET /api/contacts/[id] - Obtener contacto por ID
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const [contact] = await db
       .select()
       .from(contacts)
-      .where(eq(contacts.id, params.id));
+      .where(eq(contacts.id, (await params).id));
 
     if (!contact) {
       return NextResponse.json(
@@ -35,7 +35,7 @@ export async function GET(
 // PUT /api/contacts/[id] - Actualizar contacto
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const body = await request.json();
@@ -47,7 +47,7 @@ export async function PUT(
     const [updatedContact] = await db
       .update(contacts)
       .set({ ...validatedData as any, updatedAt: new Date() })
-      .where(eq(contacts.id, params.id))
+      .where(eq(contacts.id, (await params).id))
       .returning();
 
     if (!updatedContact) {
@@ -78,12 +78,12 @@ export async function PUT(
 // DELETE /api/contacts/[id] - Eliminar contacto
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const [deletedContact] = await db
       .delete(contacts)
-      .where(eq(contacts.id, params.id))
+      .where(eq(contacts.id, (await params).id))
       .returning();
 
     if (!deletedContact) {

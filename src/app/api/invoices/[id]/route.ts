@@ -7,13 +7,13 @@ import { eq } from 'drizzle-orm';
 // GET /api/invoices/[id] - Obtener factura por ID
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const [invoice] = await db
       .select()
       .from(invoices)
-      .where(eq(invoices.id, params.id));
+      .where(eq(invoices.id, (await params).id));
 
     if (!invoice) {
       return NextResponse.json(
@@ -35,7 +35,7 @@ export async function GET(
 // PUT /api/invoices/[id] - Actualizar factura
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const body = await request.json();
@@ -47,7 +47,7 @@ export async function PUT(
     const [updatedInvoice] = await db
       .update(invoices)
       .set({ ...validatedData as any, updatedAt: new Date() })
-      .where(eq(invoices.id, params.id))
+      .where(eq(invoices.id, (await params).id))
       .returning();
 
     if (!updatedInvoice) {
@@ -78,12 +78,12 @@ export async function PUT(
 // DELETE /api/invoices/[id] - Eliminar factura
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const [deletedInvoice] = await db
       .delete(invoices)
-      .where(eq(invoices.id, params.id))
+      .where(eq(invoices.id, (await params).id))
       .returning();
 
     if (!deletedInvoice) {

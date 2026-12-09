@@ -11,8 +11,11 @@ let cachedKey: KeyObject | null = null;
 
 function getPrivateKey(): KeyObject {
   if (!cachedKey) {
-    const keyPath = path.resolve(process.cwd(), process.env.ENABLE_BANKING_PRIVATE_KEY_PATH!);
-    cachedKey = createPrivateKey(readFileSync(keyPath));
+    const inlineKey = process.env.ENABLE_BANKING_PRIVATE_KEY;
+    const pem = inlineKey
+      ? inlineKey.replace(/\\n/g, '\n')
+      : readFileSync(path.resolve(process.cwd(), process.env.ENABLE_BANKING_PRIVATE_KEY_PATH!));
+    cachedKey = createPrivateKey(pem);
   }
   return cachedKey;
 }
