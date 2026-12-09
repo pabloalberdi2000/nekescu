@@ -205,6 +205,13 @@ export const reconciliations = pgTable('reconciliations', {
   updatedAt: timestamp('updated_at').defaultNow(),
 });
 
+// ============ APP SETTINGS (tokens de integraciones) ============
+export const appSettings = pgTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
 // ============ TYPES ============
 export type Company = typeof companies.$inferSelect;
 export type NewCompany = typeof companies.$inferInsert;
