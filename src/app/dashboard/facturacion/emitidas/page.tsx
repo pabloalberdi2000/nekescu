@@ -179,11 +179,11 @@ export default function FacturasEmitidasPage() {
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-3 bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
         <select
           value={tenantFilter}
           onChange={(event) => setTenantFilter(event.target.value)}
-          className="px-3 py-2 border border-gray-300 rounded-md bg-white min-w-56"
+          className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-gray-900 shadow-sm min-w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <option value="all">Todos los inquilinos</option>
           {tenants.map((tenant) => (
@@ -195,7 +195,7 @@ export default function FacturasEmitidasPage() {
         <select
           value={propertyFilter}
           onChange={(event) => setPropertyFilter(event.target.value)}
-          className="px-3 py-2 border border-gray-300 rounded-md bg-white min-w-56"
+          className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-gray-900 shadow-sm min-w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <option value="all">Todos los pisos</option>
           {properties.map((property) => (

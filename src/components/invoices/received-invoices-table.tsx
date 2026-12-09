@@ -33,15 +33,15 @@ export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) 
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-      <div className="flex items-center gap-3 px-6 py-3 border-b border-gray-200">
-        <label className="text-sm text-gray-700">Proveedor</label>
+      <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-200 bg-gray-50">
+        <label className="text-sm font-medium text-gray-700">Proveedor</label>
         <select
           value={supplier}
           onChange={(event) => {
             setSupplier(event.target.value);
             setPage(1);
           }}
-          className="px-3 py-1.5 border border-gray-300 rounded-md bg-white text-sm min-w-64"
+          className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-gray-900 shadow-sm min-w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <option value="all">Todos ({rows.length})</option>
           {suppliers.map(([key, name]) => (
