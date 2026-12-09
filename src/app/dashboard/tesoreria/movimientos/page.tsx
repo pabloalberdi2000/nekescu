@@ -18,7 +18,8 @@ export default async function MovimientosPage({
   const companyId = process.env.DEFAULT_COMPANY_ID!;
 
   const accounts = await db.select().from(bankAccounts).orderBy(asc(bankAccounts.name));
-  const selected = accounts.find((account) => account.id === accountId);
+  const preferred = accounts.find((account) => /nekescu/i.test(account.name)) ?? accounts[0];
+  const selected = accounts.find((account) => account.id === accountId) ?? preferred;
 
   const movementRows: MovementRow[] = selected
     ? (
@@ -85,15 +86,18 @@ export default async function MovimientosPage({
           <p className="text-gray-600">Primero crea una cuenta en Tesorería → Cuentas</p>
         </div>
       ) : (
-        <AccountSelector
-          accounts={accounts.map((account) => ({
-            id: account.id,
-            name: account.name,
-            bankName: account.bankName,
-            iban: account.iban,
-          }))}
-          selectedId={selected?.id}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <AccountSelector
+            accounts={accounts.map((account) => ({
+              id: account.id,
+              name: account.name,
+              bankName: account.bankName,
+              iban: account.iban,
+            }))}
+            selectedId={selected?.id}
+          />
+          <StatementUpload accountId={selected?.id} />
+        </div>
       )}
 
       {selected && (
@@ -107,8 +111,6 @@ export default async function MovimientosPage({
           <p className="text-sm text-gray-500">{movementRows.length} movimiento(s)</p>
         </div>
       )}
-
-      {accounts.length > 0 && <StatementUpload accountId={selected?.id} />}
 
       {selected &&
         (movementRows.length === 0 ? (

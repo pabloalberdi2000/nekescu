@@ -63,7 +63,7 @@ export function StatementUpload({ accountId }: { accountId?: string }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
+        className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white font-medium rounded-md shadow-sm hover:bg-indigo-700 transition-colors"
       >
         <Upload className="w-4 h-4" />
         Importar movimientos
