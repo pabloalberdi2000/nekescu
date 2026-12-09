@@ -2,7 +2,7 @@
 
 import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Upload } from 'lucide-react';
+import { Upload, X } from 'lucide-react';
 
 interface ImportSummary {
   added: number;
@@ -13,8 +13,14 @@ interface ImportSummary {
 
 export function StatementUpload({ accountId }: { accountId?: string }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+
+  const close = () => {
+    setOpen(false);
+    setMessage(null);
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -38,7 +44,8 @@ export function StatementUpload({ accountId }: { accountId?: string }) {
       }
 
       const summary = data as ImportSummary;
-      const incidents = summary.mismatches > 0 ? ` ${summary.mismatches} saldo(s) del fichero no cuadran con el cálculo.` : '';
+      const incidents =
+        summary.mismatches > 0 ? ` ${summary.mismatches} saldo(s) del fichero no cuadran con el cálculo.` : '';
       setMessage({
         type: 'ok',
         text: `Añadidos ${summary.added} movimientos, ${summary.duplicates} repetidos omitidos. Saldo actual: ${summary.balance} €.${incidents}`,
@@ -53,38 +60,69 @@ export function StatementUpload({ accountId }: { accountId?: string }) {
   };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-gray-900">Importar movimientos</h2>
-        <p className="text-sm text-gray-600">
-          Sube el extracto en formato .xlsx. Los movimientos repetidos no se duplican.
-        </p>
-      </div>
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
+      >
+        <Upload className="w-4 h-4" />
+        Importar movimientos
+      </button>
 
-      <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-        <input
-          name="file"
-          type="file"
-          accept=".xlsx"
-          required
-          disabled={!accountId || loading}
-          className="text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200 disabled:opacity-50"
-        />
-        <button
-          type="submit"
-          disabled={!accountId || loading}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-50"
-        >
-          <Upload className="w-4 h-4" />
-          {loading ? 'Importando...' : 'Importar'}
-        </button>
-      </form>
+      {open && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-gray-900">Importar movimientos</h2>
+              <button type="button" onClick={close} className="text-gray-400 hover:text-gray-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {accountId ? (
+              <p className="text-sm text-gray-600">
+                Sube el extracto en formato .xlsx. Los movimientos repetidos no se duplican.
+              </p>
+            ) : (
+              <p className="text-sm bg-amber-50 text-amber-800 rounded-md p-3">
+                Selecciona una cuenta antes de importar movimientos.
+              </p>
+            )}
 
-      {message && (
-        <p className={`text-sm rounded-md p-3 ${message.type === 'ok' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-          {message.text}
-        </p>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <input
+                name="file"
+                type="file"
+                accept=".xlsx"
+                required
+                disabled={!accountId || loading}
+                className="block w-full text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200 disabled:opacity-50"
+              />
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={close}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="submit"
+                  disabled={!accountId || loading}
+                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {loading ? 'Importando...' : 'Importar'}
+                </button>
+              </div>
+            </form>
+
+            {message && (
+              <p className={`text-sm rounded-md p-3 ${message.type === 'ok' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+                {message.text}
+              </p>
+            )}
+          </div>
+        </div>
       )}
-    </div>
+    </>
   );
 }
