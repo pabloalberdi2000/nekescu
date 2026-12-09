@@ -1,0 +1,268 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { X } from 'lucide-react';
+
+export interface MovementRow {
+  id: string;
+  date: string;
+  description: string | null;
+  type: 'credit' | 'debit';
+  amount: string;
+  balanceAfter: string | null;
+  invoice: LinkedInvoice | null;
+}
+
+export interface LinkedInvoice {
+  id: string;
+  type: 'issued' | 'received';
+  number: string | null;
+  series: string | null;
+  concept: string | null;
+  total: string;
+}
+
+export type InvoiceOption = LinkedInvoice & { issueDate: string };
+
+type Filter = 'all' | 'unlinked' | 'linked';
+
+const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+const dateFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC' });
+
+function invoiceLabel(invoice: LinkedInvoice) {
+  const number = [invoice.series, invoice.number].filter(Boolean).join('-');
+  return number || invoice.concept || 'Sin número';
+}
+
+export function MovementsTable({ movements, invoices }: { movements: MovementRow[]; invoices: InvoiceOption[] }) {
+  const router = useRouter();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [linking, setLinking] = useState<MovementRow | null>(null);
+  const [search, setSearch] = useState('');
+  const [showAllTypes, setShowAllTypes] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const unlinkedCount = movements.filter((movement) => !movement.invoice).length;
+  const linkedCount = movements.length - unlinkedCount;
+
+  const visible = movements.filter((movement) => {
+    if (filter === 'unlinked') return !movement.invoice;
+    if (filter === 'linked') return Boolean(movement.invoice);
+    return true;
+  });
+
+  const candidates = useMemo(() => {
+    if (!linking) return [];
+    const expectedType = linking.type === 'credit' ? 'issued' : 'received';
+    const term = search.trim().toLowerCase();
+    return invoices
+      .filter((invoice) => showAllTypes || invoice.type === expectedType)
+      .filter((invoice) => {
+        if (!term) return true;
+        return [invoice.number, invoice.series, invoice.concept, invoice.total]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(term));
+      });
+  }, [linking, invoices, search, showAllTypes]);
+
+  const openLink = (movement: MovementRow) => {
+    setLinking(movement);
+    setSearch('');
+    setShowAllTypes(false);
+  };
+
+  const link = async (invoice: InvoiceOption) => {
+    if (!linking) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/bank-transactions/${linking.id}/link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoiceId: invoice.id }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        alert(body.error ?? 'Error al vincular la factura');
+        return;
+      }
+      setLinking(null);
+      router.refresh();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const unlink = async (movement: MovementRow) => {
+    if (!confirm('¿Desvincular la factura de este movimiento?')) return;
+    const response = await fetch(`/api/bank-transactions/${movement.id}/link`, { method: 'DELETE' });
+    if (!response.ok) {
+      alert('Error al desvincular la factura');
+      return;
+    }
+    router.refresh();
+  };
+
+  const tabs: { value: Filter; label: string; count: number }[] = [
+    { value: 'all', label: 'Todos', count: movements.length },
+    { value: 'unlinked', label: 'Sin factura', count: unlinkedCount },
+    { value: 'linked', label: 'Con factura', count: linkedCount },
+  ];
+
+  return (
+    <>
+      <div className="flex gap-2 flex-wrap">
+        {tabs.map((tab) => (
+          <button
+            key={tab.value}
+            onClick={() => setFilter(tab.value)}
+            className={`px-4 py-2 rounded-full text-sm font-medium border transition-colors ${
+              filter === tab.value
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+            }`}
+          >
+            {tab.label} ({tab.count})
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Concepto</th>
+                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Importe</th>
+                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Saldo</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Factura</th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-gray-200">
+              {visible.map((movement) => {
+                const signed = (movement.type === 'credit' ? 1 : -1) * Number(movement.amount);
+                return (
+                  <tr key={movement.id} className="hover:bg-gray-50">
+                    <td className="px-6 py-3 whitespace-nowrap text-sm text-gray-500">
+                      {dateFormat.format(new Date(movement.date))}
+                    </td>
+                    <td className="px-6 py-3 text-sm text-gray-900">{movement.description || '-'}</td>
+                    <td
+                      className={`px-6 py-3 whitespace-nowrap text-sm font-semibold text-right ${signed >= 0 ? 'text-green-700' : 'text-red-700'}`}
+                    >
+                      {eur.format(signed)}
+                    </td>
+                    <td className="px-6 py-3 whitespace-nowrap text-sm text-gray-700 text-right">
+                      {movement.balanceAfter !== null ? eur.format(Number(movement.balanceAfter)) : '-'}
+                    </td>
+                    <td className="px-6 py-3 whitespace-nowrap text-sm">
+                      {movement.invoice ? (
+                        <div className="flex items-center gap-4">
+                          <div>
+                            <p className="text-sm font-semibold text-gray-900">
+                              {invoiceLabel(movement.invoice)}
+                              <span className="ml-2 text-xs font-normal text-gray-500">
+                                {movement.invoice.type === 'issued' ? 'Emitida' : 'Recibida'}
+                              </span>
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              {movement.invoice.concept || '-'} · {eur.format(Number(movement.invoice.total))}
+                            </p>
+                          </div>
+                          <button onClick={() => unlink(movement)} className="text-xs text-red-600 hover:underline">
+                            Desvincular
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-3">
+                          <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                            Sin factura
+                          </span>
+                          <button onClick={() => openLink(movement)} className="text-xs text-indigo-600 hover:underline">
+                            Vincular
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {linking && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">Vincular factura</h2>
+                <p className="text-sm text-gray-600 mt-1">
+                  {dateFormat.format(new Date(linking.date))} · {linking.description || 'Sin concepto'} ·{' '}
+                  <span className={linking.type === 'credit' ? 'text-green-700' : 'text-red-700'}>
+                    {eur.format((linking.type === 'credit' ? 1 : -1) * Number(linking.amount))}
+                  </span>
+                </p>
+              </div>
+              <button onClick={() => setLinking(null)} className="text-gray-400 hover:text-gray-600">
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 overflow-y-auto">
+              <div className="flex gap-3 items-center">
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Buscar por número, concepto o importe"
+                  className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <label className="flex items-center gap-2 text-sm text-gray-700 whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={showAllTypes}
+                    onChange={(event) => setShowAllTypes(event.target.checked)}
+                  />
+                  Mostrar todas
+                </label>
+              </div>
+
+              {candidates.length === 0 ? (
+                <p className="text-sm text-gray-600 bg-gray-50 rounded-md p-4">
+                  No hay facturas {linking.type === 'credit' ? 'emitidas' : 'recibidas'} que coincidan. Créalas en
+                  Facturación o pulsa &quot;Mostrar todas&quot;.
+                </p>
+              ) : (
+                <ul className="divide-y divide-gray-200 border border-gray-200 rounded-md">
+                  {candidates.map((invoice) => (
+                    <li key={invoice.id} className="flex items-center justify-between p-4 hover:bg-gray-50">
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900">{invoiceLabel(invoice)}</p>
+                        <p className="text-xs text-gray-500">
+                          {invoice.concept || '-'} · {invoice.type === 'issued' ? 'Emitida' : 'Recibida'} ·{' '}
+                          {dateFormat.format(new Date(invoice.issueDate))}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className="text-sm font-semibold text-gray-900">{eur.format(Number(invoice.total))}</span>
+                        <button
+                          disabled={saving}
+                          onClick={() => link(invoice)}
+                          className="px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                          Vincular
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

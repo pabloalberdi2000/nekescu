@@ -1,9 +1,11 @@
 import { createServerClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { db } from '@/lib/db';
-import { properties, invoices } from '@/lib/db/schema';
-import { eq, count, and } from 'drizzle-orm';
+import { properties, invoices, bankAccounts } from '@/lib/db/schema';
+import { eq, count, and, asc } from 'drizzle-orm';
 import { Building2, FileText, Euro, TrendingUp } from 'lucide-react';
+
+const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 
 export default async function DashboardPage() {
   const supabase = await createServerClient();
@@ -41,6 +43,9 @@ export default async function DashboardPage() {
 
     pendingInvoices = invoicesResult?.count || 0;
   }
+
+  const accounts = await db.select().from(bankAccounts).orderBy(asc(bankAccounts.name));
+  const totalBalance = accounts.reduce((sum, account) => sum + Number(account.balance ?? 0), 0);
 
   return (
     <div className="space-y-8">
@@ -123,6 +128,42 @@ export default async function DashboardPage() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Saldos de cuentas */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-lg">
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-xl font-bold text-gray-900">Saldos de cuentas</h3>
+          {accounts.length > 0 && (
+            <p className="text-sm text-gray-600">
+              Total: <span className="font-bold text-gray-900">{eur.format(totalBalance)}</span>
+            </p>
+          )}
+        </div>
+        {accounts.length === 0 ? (
+          <p className="text-gray-600">
+            No hay cuentas creadas.{' '}
+            <Link href="/dashboard/tesoreria/cuentas" className="text-blue-600 hover:underline">
+              Crear cuenta
+            </Link>
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {accounts.map((account) => (
+              <Link
+                key={account.id}
+                href={`/dashboard/tesoreria/movimientos?account=${account.id}`}
+                className="block p-5 border-2 border-gray-200 rounded-xl hover:border-blue-400 hover:bg-blue-50 transition-all duration-200"
+              >
+                <p className="text-sm font-semibold text-gray-600">{account.name}</p>
+                <p className="text-xs text-gray-500 font-mono mt-1">•••• {account.iban.slice(-4)}</p>
+                <p className="text-2xl font-bold text-gray-900 mt-3">
+                  {account.balance !== null ? eur.format(Number(account.balance)) : 'Sin saldo'}
+                </p>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Acciones rápidas */}
