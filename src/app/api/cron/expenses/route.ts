@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sql } from 'drizzle-orm';
+import { db } from '@/lib/db';
 import { processExpenseEmails } from '@/lib/expenses/process';
 
 export const maxDuration = 300;
@@ -9,6 +11,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    await db.execute(sql`select 1`);
     const summary = await processExpenseEmails();
     return NextResponse.json(summary);
   } catch (error) {
