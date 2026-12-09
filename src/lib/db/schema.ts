@@ -170,6 +170,7 @@ export const bankTransactions = pgTable('bank_transactions', {
   type: transactionTypeEnum('type').notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   balanceAfter: numeric('balance_after', { precision: 12, scale: 2 }),
+  notes: text('notes'),
   currency: text('currency').default('EUR'),
 
   description: text('description'),

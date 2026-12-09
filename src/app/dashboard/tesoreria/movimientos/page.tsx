@@ -45,6 +45,7 @@ export default async function MovimientosPage({
         type: row.movement.type,
         amount: row.movement.amount,
         balanceAfter: row.movement.balanceAfter,
+        note: row.movement.notes,
         invoice: row.invoiceId
           ? {
               id: row.invoiceId,

@@ -12,6 +12,7 @@ export interface MovementRow {
   type: 'credit' | 'debit';
   amount: string;
   balanceAfter: string | null;
+  note: string | null;
   invoice: LinkedInvoice | null;
 }
 
@@ -34,6 +35,42 @@ const dateFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC' });
 function invoiceLabel(invoice: LinkedInvoice) {
   const number = [invoice.series, invoice.number].filter(Boolean).join('-');
   return number || invoice.concept || 'Sin número';
+}
+
+function NoteField({ id, initial }: { id: string; initial: string | null }) {
+  const [value, setValue] = useState(initial ?? '');
+  const [saved, setSaved] = useState(initial ?? '');
+
+  const save = async () => {
+    if (value === saved) return;
+    const response = await fetch(`/api/bank-transactions/${id}/note`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note: value }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      alert(body.error ?? 'Error al guardar la nota');
+      setValue(saved);
+      return;
+    }
+    setSaved(value);
+  };
+
+  return (
+    <input
+      value={value}
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={save}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur();
+      }}
+      maxLength={500}
+      placeholder="Añadir nota"
+      title={value || undefined}
+      className="w-56 px-2 py-1 text-sm text-gray-900 border border-transparent hover:border-gray-300 focus:border-indigo-500 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+    />
+  );
 }
 
 export function MovementsTable({ movements, invoices }: { movements: MovementRow[]; invoices: InvoiceOption[] }) {
@@ -138,6 +175,7 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Concepto</th>
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Importe</th>
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Saldo</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notas</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Factura</th>
               </tr>
             </thead>
@@ -158,30 +196,39 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
                     <td className="px-6 py-3 whitespace-nowrap text-sm text-gray-700 text-right">
                       {movement.balanceAfter !== null ? eur.format(Number(movement.balanceAfter)) : '-'}
                     </td>
+                    <td className="px-6 py-3 text-sm">
+                      <NoteField key={movement.id} id={movement.id} initial={movement.note} />
+                    </td>
                     <td className="px-6 py-3 whitespace-nowrap text-sm">
                       {movement.invoice ? (
-                        <div className="flex items-center gap-4">
-                          <div>
-                            <p className="text-sm font-semibold text-gray-900">
+                        <div className="flex w-80 items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p
+                              className="truncate text-sm font-semibold text-gray-900"
+                              title={`${invoiceLabel(movement.invoice)} · ${movement.invoice.type === 'issued' ? 'Emitida' : 'Recibida'}`}
+                            >
                               {invoiceLabel(movement.invoice)}
                               <span className="ml-2 text-xs font-normal text-gray-500">
                                 {movement.invoice.type === 'issued' ? 'Emitida' : 'Recibida'}
                               </span>
                             </p>
-                            <p className="text-xs text-gray-500">
+                            <p
+                              className="truncate text-xs text-gray-500"
+                              title={`${movement.invoice.concept || '-'} · ${eur.format(Number(movement.invoice.total))}`}
+                            >
                               {movement.invoice.concept || '-'} · {eur.format(Number(movement.invoice.total))}
                             </p>
                           </div>
-                          <button onClick={() => unlink(movement)} className="text-xs text-red-600 hover:underline">
+                          <button onClick={() => unlink(movement)} className="shrink-0 text-xs text-red-600 hover:underline">
                             Desvincular
                           </button>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-3">
+                        <div className="flex w-80 items-center justify-between gap-3">
                           <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
                             Sin factura
                           </span>
-                          <button onClick={() => openLink(movement)} className="text-xs text-indigo-600 hover:underline">
+                          <button onClick={() => openLink(movement)} className="shrink-0 text-xs text-indigo-600 hover:underline">
                             Vincular
                           </button>
                         </div>
