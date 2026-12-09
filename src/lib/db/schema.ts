@@ -143,9 +143,11 @@ export const bankAccounts = pgTable('bank_accounts', {
   iban: text('iban').notNull().unique(),
   bankName: text('bank_name'),
 
-  // GoCardless requisition ID
-  requisitionId: text('requisition_id').unique(),
-  accountId: text('account_id'),
+  // Enable Banking session ID (una sesión puede tener varias cuentas)
+  sessionId: text('session_id'),
+  accountUid: text('account_uid').unique(),
+  currency: text('currency').notNull().default('EUR'),
+  consentExpiresAt: timestamp('consent_expires_at', { withTimezone: true }),
 
   lastSyncAt: timestamp('last_sync_at'),
   balance: numeric('balance', { precision: 12, scale: 2 }),

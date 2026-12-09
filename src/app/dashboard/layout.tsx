@@ -1,8 +1,10 @@
 import { createServerClient } from '@/lib/supabase/server';
+import { syncStaleBalances } from '@/lib/bank/accounts';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import {
   Building2,
+  Users,
   FileText,
   Wallet,
   Settings,
@@ -23,6 +25,12 @@ export default async function DashboardLayout({
 
   if (!session) {
     redirect('/login');
+  }
+
+  try {
+    await syncStaleBalances();
+  } catch (error) {
+    console.error('[bank] Sincronización automática fallida:', error);
   }
 
   const handleSignOut = async () => {
@@ -55,6 +63,14 @@ export default async function DashboardLayout({
           >
             <Building2 size={20} />
             <span className="font-medium">Inmuebles</span>
+          </Link>
+
+          <Link
+            href="/dashboard/contactos"
+            className="flex items-center gap-3 px-4 py-3 text-gray-700 rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all duration-200"
+          >
+            <Users size={20} />
+            <span className="font-medium">Contactos</span>
           </Link>
 
           <div className="pt-4">

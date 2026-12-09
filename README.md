@@ -25,7 +25,7 @@ Sistema de gestión integral para sociedades patrimoniales, especializado en la 
 ### 🚧 En desarrollo
 
 - **Facturación**: Emisión de facturas con integración TicketBAI
-- **Tesorería**: Gestión de cuentas bancarias con Open Banking (GoCardless)
+- **Tesorería**: Gestión de cuentas bancarias con Open Banking (Enable Banking)
 - **Conciliación**: Matching automático de movimientos con facturas
 - **Workers**: Procesamiento de emails y sincronización bancaria
 
@@ -142,7 +142,7 @@ npm run build
 ## 🔗 Integraciones
 
 - **TicketBAI**: Kubibai (Facturación País Vasco)
-- **Open Banking**: GoCardless (Sincronización bancaria)
+- **Open Banking**: Enable Banking (Sincronización bancaria)
 - **Storage**: Supabase Storage (PDFs, XMLs)
 - **Email**: IMAP (Procesamiento facturas recibidas)
 
