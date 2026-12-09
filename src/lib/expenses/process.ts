@@ -26,7 +26,7 @@ export interface ExpenseSummary {
 const money = (value: number) => value.toFixed(2);
 
 async function findOrCreateSupplier(companyId: string, data: ExtractedInvoice) {
-  const nif = data.issuerNif?.replace(/\s+/g, '').toUpperCase() || null;
+  const nif = data.issuerNif?.replace(/[\s-]+/g, '').toUpperCase() || null;
   const name = data.issuerName?.trim() || nif || 'Proveedor sin nombre';
 
   if (nif) {
@@ -91,28 +91,33 @@ async function createReceivedInvoice(companyId: string, data: ExtractedInvoice, 
   return { invoiceId: invoice.id, duplicate: false };
 }
 
-async function linkToMovement(invoiceId: string, data: ExtractedInvoice) {
-  const issue = new Date(data.issueDate!).getTime();
+async function linkToMovement(invoiceId: string, total: number, issueDate: Date) {
+  const issue = issueDate.getTime();
   const from = new Date(issue - MATCH_WINDOW_DAYS * DAY_MS);
   const to = new Date(issue + MATCH_WINDOW_DAYS * DAY_MS);
 
   const candidates = await db
-    .select({ id: bankTransactions.id })
+    .select({ id: bankTransactions.id, date: bankTransactions.transactionDate })
     .from(bankTransactions)
     .leftJoin(reconciliations, eq(reconciliations.transactionId, bankTransactions.id))
     .where(
       and(
         eq(bankTransactions.type, 'debit'),
-        eq(bankTransactions.amount, money(data.total!)),
+        eq(bankTransactions.amount, money(total)),
         gte(bankTransactions.transactionDate, from),
         lte(bankTransactions.transactionDate, to),
         isNull(reconciliations.id)
       )
     );
 
-  if (candidates.length !== 1) return false;
+  if (candidates.length === 0) return false;
 
-  const transactionId = candidates[0].id;
+  const distance = (date: Date) => Math.abs(date.getTime() - issue);
+  const closest = Math.min(...candidates.map((candidate) => distance(candidate.date)));
+  const nearest = candidates.filter((candidate) => distance(candidate.date) === closest);
+  if (nearest.length !== 1) return false;
+
+  const transactionId = nearest[0].id;
   await db.insert(reconciliations).values({ transactionId, invoiceId, matchType: 'auto' });
   await db
     .update(bankTransactions)
@@ -160,7 +165,7 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
 
         invoiceId = result.invoiceId;
         summary.imported++;
-        if (await linkToMovement(invoiceId!, data)) summary.linked++;
+        if (await linkToMovement(invoiceId!, data.total!, new Date(data.issueDate!))) summary.linked++;
       }
 
       await db.insert(processedEmails).values({
@@ -174,6 +179,16 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
       summary.errors++;
       console.error(`[expenses] Error procesando el correo ${messageId}:`, error);
     }
+  }
+
+  const unlinked = await db
+    .select({ id: invoices.id, total: invoices.total, issueDate: invoices.issueDate })
+    .from(invoices)
+    .leftJoin(reconciliations, eq(reconciliations.invoiceId, invoices.id))
+    .where(and(eq(invoices.companyId, companyId), eq(invoices.type, 'received'), isNull(reconciliations.id)));
+
+  for (const invoice of unlinked) {
+    if (await linkToMovement(invoice.id, Number(invoice.total), invoice.issueDate)) summary.linked++;
   }
 
   return summary;

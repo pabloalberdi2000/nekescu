@@ -1,7 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import { Invoice } from '@/lib/db/schema';
 import { Trash2, Edit, Eye } from 'lucide-react';
+import { Pagination, paginate } from '@/components/ui/pagination';
 
 interface InvoiceTableProps {
   invoices: Invoice[];
@@ -11,6 +13,8 @@ interface InvoiceTableProps {
 }
 
 export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTableProps) {
+  const [page, setPage] = useState(1);
+
   const formatCurrency = (value: string | number | null) => {
     if (!value) return '0,00 €';
     const num = typeof value === 'string' ? parseFloat(value) : value;
@@ -84,7 +88,7 @@ export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTabl
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
-            {invoices.map((invoice) => (
+            {paginate(invoices, page).map((invoice) => (
               <tr key={invoice.id} className="hover:bg-gray-50">
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                   {invoice.invoiceNumber || '-'}
@@ -141,6 +145,7 @@ export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTabl
           </tbody>
         </table>
       </div>
+      <Pagination page={page} total={invoices.length} onPageChange={setPage} />
     </div>
   );
 }

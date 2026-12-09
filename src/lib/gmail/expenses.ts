@@ -30,11 +30,19 @@ function collectPdfParts(part: MessagePart, found: MessagePart[] = []) {
 }
 
 export async function listCandidateMessageIds(days: number) {
-  const result = await gmailGet<{ messages?: { id: string }[] }>('/messages', {
-    q: searchQuery(days),
-    maxResults: '50',
-  });
-  return (result.messages ?? []).map((message) => message.id);
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+
+  do {
+    const params: Record<string, string> = { q: searchQuery(days), maxResults: '100' };
+    if (pageToken) params.pageToken = pageToken;
+
+    const result = await gmailGet<{ messages?: { id: string }[]; nextPageToken?: string }>('/messages', params);
+    ids.push(...(result.messages ?? []).map((message) => message.id));
+    pageToken = result.nextPageToken;
+  } while (pageToken);
+
+  return ids;
 }
 
 export async function getPdfAttachments(messageId: string): Promise<PdfAttachment[]> {

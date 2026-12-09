@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
+import { Pagination, paginate } from '@/components/ui/pagination';
 
 export interface MovementRow {
   id: string;
@@ -42,6 +43,7 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
   const [search, setSearch] = useState('');
   const [showAllTypes, setShowAllTypes] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [page, setPage] = useState(1);
 
   const unlinkedCount = movements.filter((movement) => !movement.invoice).length;
   const linkedCount = movements.length - unlinkedCount;
@@ -140,7 +142,7 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {visible.map((movement) => {
+              {paginate(visible, page).map((movement) => {
                 const signed = (movement.type === 'credit' ? 1 : -1) * Number(movement.amount);
                 return (
                   <tr key={movement.id} className="hover:bg-gray-50">
@@ -191,6 +193,7 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
             </tbody>
           </table>
         </div>
+        <Pagination page={page} total={visible.length} onPageChange={setPage} />
       </div>
 
       {linking && (

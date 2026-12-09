@@ -19,6 +19,8 @@ export default function FacturasEmitidasPage() {
   const [showForm, setShowForm] = useState(false);
   const [showTenantForm, setShowTenantForm] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<Invoice | undefined>();
+  const [tenantFilter, setTenantFilter] = useState('all');
+  const [propertyFilter, setPropertyFilter] = useState('all');
 
   const fetchInvoices = async () => {
     try {
@@ -177,8 +179,39 @@ export default function FacturasEmitidasPage() {
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-4">
+        <select
+          value={tenantFilter}
+          onChange={(event) => setTenantFilter(event.target.value)}
+          className="px-3 py-2 border border-gray-300 rounded-md bg-white min-w-56"
+        >
+          <option value="all">Todos los inquilinos</option>
+          {tenants.map((tenant) => (
+            <option key={tenant.id} value={tenant.id}>
+              {tenant.name}
+            </option>
+          ))}
+        </select>
+        <select
+          value={propertyFilter}
+          onChange={(event) => setPropertyFilter(event.target.value)}
+          className="px-3 py-2 border border-gray-300 rounded-md bg-white min-w-56"
+        >
+          <option value="all">Todos los pisos</option>
+          {properties.map((property) => (
+            <option key={property.id} value={property.id}>
+              {property.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <InvoiceTable
-        invoices={invoices}
+        invoices={invoices.filter(
+          (invoice) =>
+            (tenantFilter === 'all' || invoice.contactId === tenantFilter) &&
+            (propertyFilter === 'all' || invoice.propertyId === propertyFilter)
+        )}
         onEdit={handleEdit}
         onDelete={handleDelete}
       />
