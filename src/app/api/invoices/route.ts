@@ -9,14 +9,7 @@ export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const type = searchParams.get('type'); // 'issued' | 'received'
-    const companyId = searchParams.get('companyId');
-
-    if (!companyId) {
-      return NextResponse.json(
-        { error: 'companyId es requerido' },
-        { status: 400 }
-      );
-    }
+    const companyId = process.env.DEFAULT_COMPANY_ID!;
 
     // Construir filtros
     const filters = [eq(invoices.companyId, companyId)];
@@ -44,19 +37,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-
-    if (!body.companyId) {
-      return NextResponse.json(
-        { error: 'companyId es requerido' },
-        { status: 400 }
-      );
-    }
-
     const validatedData = invoiceSchema.parse(body);
 
     const [newInvoice] = await db
       .insert(invoices)
-      .values({ ...validatedData, companyId: body.companyId } as any)
+      .values({ ...validatedData, companyId: process.env.DEFAULT_COMPANY_ID! } as any)
       .returning();
 
     return NextResponse.json(newInvoice, { status: 201 });

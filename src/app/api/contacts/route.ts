@@ -9,14 +9,7 @@ export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const type = searchParams.get('type'); // 'tenant' | 'supplier' | 'customer'
-    const companyId = searchParams.get('companyId');
-
-    if (!companyId) {
-      return NextResponse.json(
-        { error: 'companyId es requerido' },
-        { status: 400 }
-      );
-    }
+    const companyId = process.env.DEFAULT_COMPANY_ID!;
 
     // Construir filtros
     const filters = [eq(contacts.companyId, companyId)];
@@ -47,18 +40,9 @@ export async function POST(request: NextRequest) {
     // Validar datos
     const validatedData = contactSchema.parse(body);
 
-    // Asegurar que tenga companyId
-    if (!body.companyId) {
-      return NextResponse.json(
-        { error: 'companyId es requerido' },
-        { status: 400 }
-      );
-    }
-
-    // Insertar en la base de datos
     const [newContact] = await db
       .insert(contacts)
-      .values({ ...validatedData, companyId: body.companyId } as any)
+      .values({ ...validatedData, companyId: process.env.DEFAULT_COMPANY_ID! } as any)
       .returning();
 
     return NextResponse.json(newContact, { status: 201 });

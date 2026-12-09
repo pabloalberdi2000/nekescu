@@ -94,7 +94,7 @@ export function ContactForm({ contact, defaultType = 'tenant', onSubmit, onCance
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">IBAN</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">IBAN (opcional)</label>
             <input {...register('iban')} type="text" placeholder="ES00 0000 0000 00 0000000000" className={inputClass} />
           </div>
 

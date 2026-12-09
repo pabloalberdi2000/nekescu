@@ -6,15 +6,7 @@ import { eq } from 'drizzle-orm';
 // GET /api/properties - Listar propiedades
 export async function GET(request: NextRequest) {
   try {
-    const searchParams = request.nextUrl.searchParams;
-    const companyId = searchParams.get('companyId');
-
-    if (!companyId) {
-      return NextResponse.json(
-        { error: 'companyId es requerido' },
-        { status: 400 }
-      );
-    }
+    const companyId = process.env.DEFAULT_COMPANY_ID!;
 
     const result = await db
       .select()
