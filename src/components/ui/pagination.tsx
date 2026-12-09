@@ -1,6 +1,6 @@
 'use client';
 
-export const PAGE_SIZE = 25;
+export const PAGE_SIZE = 10;
 
 export function pageCountOf(total: number) {
   return Math.max(1, Math.ceil(total / PAGE_SIZE));
