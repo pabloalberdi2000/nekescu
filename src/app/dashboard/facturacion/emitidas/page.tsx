@@ -91,7 +91,7 @@ export default function FacturasEmitidasPage() {
     }
   };
 
-  const handleSubmit = async (data: InvoiceFormData) => {
+  const handleSubmit = async (data: InvoiceFormData, pdf?: File) => {
     try {
       const payload = {
         ...data,
@@ -109,6 +109,16 @@ export default function FacturasEmitidasPage() {
       });
 
       if (response.ok) {
+        const saved = await response.json();
+        if (pdf) {
+          const body = new FormData();
+          body.append('file', pdf);
+          const pdfResponse = await fetch(`/api/invoices/${saved.id}/pdf`, { method: 'POST', body });
+          if (!pdfResponse.ok) {
+            const error = await pdfResponse.json().catch(() => ({}));
+            alert(`La factura se guardó, pero el PDF no: ${error.error ?? 'error desconocido'}`);
+          }
+        }
         await fetchInvoices();
         setShowForm(false);
         setEditingInvoice(undefined);

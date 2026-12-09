@@ -5,12 +5,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { invoiceFormSchema, InvoiceFormData } from '@/lib/validations/invoice';
 import { Invoice, Contact, Property } from '@/lib/db/schema';
 import { X, Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface InvoiceFormProps {
   invoice?: Invoice;
   companyId: string;
-  onSubmit: (data: InvoiceFormData) => Promise<void>;
+  onSubmit: (data: InvoiceFormData, pdf?: File) => Promise<void>;
   onCancel: () => void;
   type: 'issued' | 'received';
   tenants?: Contact[];
@@ -81,8 +81,11 @@ export function InvoiceForm({ invoice, companyId, onSubmit, onCancel, type, tena
     setValue('total', total);
   }, [subtotal, vatRate, irpfRate, setValue]);
 
+  const pdfInput = useRef<HTMLInputElement>(null);
+
   const onSubmitForm = async (data: InvoiceFormData) => {
-    await onSubmit({ ...data, type });
+    const pdf = pdfInput.current?.files?.[0];
+    await onSubmit({ ...data, type }, pdf);
   };
 
   return (
@@ -319,6 +322,20 @@ export function InvoiceForm({ invoice, companyId, onSubmit, onCancel, type, tena
               <option value="overdue">Vencida</option>
               <option value="cancelled">Cancelada</option>
             </select>
+          </div>
+
+          {/* Factura en PDF */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Factura en PDF (opcional)</label>
+            <input
+              ref={pdfInput}
+              type="file"
+              accept="application/pdf"
+              className="block w-full text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
+            />
+            {invoice?.pdfPath && (
+              <p className="mt-1 text-xs text-gray-500">Ya tiene un PDF; si subes otro lo reemplazará.</p>
+            )}
           </div>
 
           {/* Botones */}
