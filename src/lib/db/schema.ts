@@ -150,6 +150,7 @@ export const bankAccounts = pgTable('bank_accounts', {
   consentExpiresAt: timestamp('consent_expires_at', { withTimezone: true }),
 
   lastSyncAt: timestamp('last_sync_at'),
+  initialBalance: numeric('initial_balance', { precision: 12, scale: 2 }),
   balance: numeric('balance', { precision: 12, scale: 2 }),
 
   createdAt: timestamp('created_at').defaultNow(),
@@ -168,6 +169,7 @@ export const bankTransactions = pgTable('bank_transactions', {
 
   type: transactionTypeEnum('type').notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  balanceAfter: numeric('balance_after', { precision: 12, scale: 2 }),
   currency: text('currency').default('EUR'),
 
   description: text('description'),
