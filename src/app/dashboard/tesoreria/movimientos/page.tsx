@@ -21,6 +21,21 @@ export default async function MovimientosPage({
   const preferred = accounts.find((account) => /nekescu/i.test(account.name)) ?? accounts[0];
   const selected = accounts.find((account) => account.id === accountId) ?? preferred;
 
+  const linkedDocuments = selected
+    ? await db
+        .select({ transactionId: movementDocuments.transactionId, id: documents.id, title: documents.title })
+        .from(movementDocuments)
+        .innerJoin(documents, eq(documents.id, movementDocuments.documentId))
+        .innerJoin(bankTransactions, eq(bankTransactions.id, movementDocuments.transactionId))
+        .where(eq(bankTransactions.accountId, selected.id))
+    : [];
+
+  const allDocuments = await db
+    .select({ id: documents.id, title: documents.title })
+    .from(documents)
+    .where(eq(documents.companyId, companyId))
+    .orderBy(desc(documents.createdAt));
+
   const movementRows: MovementRow[] = selected
     ? (
         await db
@@ -60,23 +75,6 @@ export default async function MovimientosPage({
           : null,
       }))
     : [];
-
-  const linkedDocuments = selected
-    ? await db
-        .select({ transactionId: movementDocuments.transactionId, id: documents.id, title: documents.title })
-        .from(movementDocuments)
-        .innerJoin(documents, eq(documents.id, movementDocuments.documentId))
-        .innerJoin(bankTransactions, eq(bankTransactions.id, movementDocuments.transactionId))
-        .where(eq(bankTransactions.accountId, selected.id))
-    : [];
-
-  const allDocuments = (
-    await db
-      .select({ id: documents.id, title: documents.title })
-      .from(documents)
-      .where(eq(documents.companyId, companyId))
-      .orderBy(desc(documents.createdAt))
-  );
 
   const invoiceOptions: InvoiceOption[] = (
     await db
