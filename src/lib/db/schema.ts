@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, numeric, boolean, jsonb, pgEnum, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, timestamp, numeric, boolean, jsonb, pgEnum, primaryKey, integer } from 'drizzle-orm/pg-core';
 
 // ============ ENUMS ============
 export const invoiceTypeEnum = pgEnum('invoice_type', ['issued', 'received']);
@@ -57,6 +57,7 @@ export const contacts = pgTable('contacts', {
   address: text('address'),
   iban: text('iban'),
   notes: text('notes'),
+  b2brouterContactId: integer('b2brouter_contact_id'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
@@ -94,6 +95,8 @@ export const invoices = pgTable('invoices', {
 
   // TicketBAI (solo para emitidas)
   ticketbaiId: uuid('ticketbai_id'),
+  b2brouterInvoiceId: integer('b2brouter_invoice_id'),
+  b2brouterState: text('b2brouter_state'),
 
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),

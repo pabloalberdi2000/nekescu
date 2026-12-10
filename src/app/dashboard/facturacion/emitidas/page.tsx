@@ -76,6 +76,19 @@ export default function FacturasEmitidasPage() {
     setShowForm(true);
   };
 
+  const handleSendTbai = async (invoice: Invoice) => {
+    if (!confirm(`¿Enviar la factura ${invoice.series ?? ''}-${invoice.invoiceNumber ?? ''} a TicketBAI?`)) return;
+
+    const response = await fetch(`/api/invoices/${invoice.id}/tbai`, { method: 'POST' });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      alert(body.error ?? 'Error al enviar a TicketBAI');
+    } else {
+      alert('Factura registrada en TicketBAI');
+    }
+    await fetchInvoices();
+  };
+
   const handleDelete = async (id: string) => {
     try {
       const response = await fetch(`/api/invoices/${id}`, {
@@ -208,6 +221,7 @@ export default function FacturasEmitidasPage() {
 
       <InvoiceTable
         contactNames={Object.fromEntries(tenants.map((tenant) => [tenant.id, tenant.name]))}
+        onSendTbai={handleSendTbai}
         invoices={invoices.filter(
           (invoice) =>
             (tenantFilter === 'all' || invoice.contactId === tenantFilter) &&
