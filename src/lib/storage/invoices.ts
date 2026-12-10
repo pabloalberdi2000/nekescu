@@ -23,6 +23,11 @@ export async function uploadInvoicePdf(companyId: string, invoiceId: string, fil
   return path;
 }
 
+export async function deleteInvoicePdf(path: string) {
+  const { error } = await getAdminClient().storage.from(BUCKET).remove([path]);
+  if (error) throw error;
+}
+
 export async function createInvoicePdfUrl(path: string) {
   const { data, error } = await getAdminClient()
     .storage.from(BUCKET)

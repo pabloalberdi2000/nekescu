@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { invoices } from '@/lib/db/schema';
+import { bankTransactions, invoices, reconciliations } from '@/lib/db/schema';
 import { invoiceSchema } from '@/lib/validations/invoice';
 import { eq } from 'drizzle-orm';
+import { deleteInvoicePdf } from '@/lib/storage/invoices';
 
 // GET /api/invoices/[id] - Obtener factura por ID
 export async function GET(
@@ -81,16 +82,51 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const [deletedInvoice] = await db
-      .delete(invoices)
-      .where(eq(invoices.id, (await params).id))
-      .returning();
+    const id = (await params).id;
+
+    const deletedInvoice = await db.transaction(async (tx) => {
+      const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, id));
+      if (!invoice) return null;
+
+      const links = await tx
+        .select({ transactionId: reconciliations.transactionId })
+        .from(reconciliations)
+        .where(eq(reconciliations.invoiceId, id));
+
+      await tx.delete(reconciliations).where(eq(reconciliations.invoiceId, id));
+
+      for (const { transactionId } of links) {
+        if (!transactionId) continue;
+        const [remaining] = await tx
+          .select({ id: reconciliations.id })
+          .from(reconciliations)
+          .where(eq(reconciliations.transactionId, transactionId))
+          .limit(1);
+        if (!remaining) {
+          await tx
+            .update(bankTransactions)
+            .set({ reconciled: false, reconciledAt: null })
+            .where(eq(bankTransactions.id, transactionId));
+        }
+      }
+
+      await tx.delete(invoices).where(eq(invoices.id, id));
+      return invoice;
+    });
 
     if (!deletedInvoice) {
       return NextResponse.json(
         { error: 'Factura no encontrada' },
         { status: 404 }
       );
+    }
+
+    if (deletedInvoice.pdfPath) {
+      try {
+        await deleteInvoicePdf(deletedInvoice.pdfPath);
+      } catch (error) {
+        console.error('Factura borrada, pero no se pudo borrar su PDF del storage:', error);
+      }
     }
 
     return NextResponse.json({ message: 'Factura eliminada correctamente' });
