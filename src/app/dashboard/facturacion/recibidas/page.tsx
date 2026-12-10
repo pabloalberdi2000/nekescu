@@ -29,6 +29,12 @@ export default async function FacturasRecibidasPage() {
     .map((row) => ({
       id: row.invoice.id,
       issueDate: row.invoice.issueDate.toISOString(),
+      series: row.invoice.series,
+      invoiceNumber: row.invoice.invoiceNumber,
+      dueDate: row.invoice.dueDate ? row.invoice.dueDate.toISOString() : null,
+      subtotal: row.invoice.subtotal,
+      vatAmount: row.invoice.vatAmount,
+      status: row.invoice.status ?? 'pending',
       number: [row.invoice.series, row.invoice.invoiceNumber].filter(Boolean).join('-'),
       supplierName: row.supplierName,
       supplierNif: row.supplierNif,

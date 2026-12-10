@@ -2,10 +2,17 @@
 
 import { useState } from 'react';
 import { Pagination, paginate } from '@/components/ui/pagination';
+import { ReceivedInvoiceModal } from '@/components/invoices/received-invoice-modal';
 
 export interface ReceivedInvoiceRow {
   id: string;
   issueDate: string;
+  series: string | null;
+  invoiceNumber: string | null;
+  dueDate: string | null;
+  subtotal: string;
+  vatAmount: string;
+  status: string;
   number: string;
   supplierName: string | null;
   supplierNif: string | null;
@@ -24,6 +31,7 @@ const supplierKey = (row: ReceivedInvoiceRow) => row.supplierNif ?? row.supplier
 export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) {
   const [page, setPage] = useState(1);
   const [supplier, setSupplier] = useState('all');
+  const [selected, setSelected] = useState<ReceivedInvoiceRow | null>(null);
 
   const suppliers = Array.from(new Map(rows.map((row) => [supplierKey(row), row.supplierName ?? row.supplierNif ?? '-'])))
     .filter(([key]) => key !== '')
@@ -66,7 +74,7 @@ export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) 
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {paginate(filtered, page).map((row) => (
-              <tr key={row.id} className="hover:bg-gray-50">
+              <tr key={row.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => setSelected(row)}>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   {dateFormat.format(new Date(row.issueDate))}
                 </td>
@@ -92,7 +100,7 @@ export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) 
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
                   {row.hasPdf ? (
-                    <a href={`/api/invoices/${row.id}/pdf`} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline">
+                    <a href={`/api/invoices/${row.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-indigo-600 hover:underline">
                       Ver PDF
                     </a>
                   ) : (
@@ -105,6 +113,7 @@ export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) 
         </table>
       </div>
       <Pagination page={page} total={filtered.length} onPageChange={setPage} />
+      {selected && <ReceivedInvoiceModal invoice={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }

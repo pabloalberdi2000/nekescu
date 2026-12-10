@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bankTransactions, invoices, reconciliations } from '@/lib/db/schema';
 
@@ -33,6 +33,10 @@ export async function POST(
         .update(bankTransactions)
         .set({ reconciled: true, reconciledAt: new Date() })
         .where(eq(bankTransactions.id, id));
+      await tx
+        .update(invoices)
+        .set({ status: 'paid', updatedAt: new Date() })
+        .where(and(eq(invoices.id, invoiceId), ne(invoices.status, 'cancelled')));
 
       return { status: 201, body: { ok: true } };
     });
@@ -55,11 +59,31 @@ export async function DELETE(
 
   try {
     await db.transaction(async (tx) => {
+      const linked = await tx
+        .select({ invoiceId: reconciliations.invoiceId })
+        .from(reconciliations)
+        .where(eq(reconciliations.transactionId, id));
+
       await tx.delete(reconciliations).where(eq(reconciliations.transactionId, id));
       await tx
         .update(bankTransactions)
         .set({ reconciled: false, reconciledAt: null })
         .where(eq(bankTransactions.id, id));
+
+      for (const { invoiceId } of linked) {
+        if (!invoiceId) continue;
+        const [remaining] = await tx
+          .select({ id: reconciliations.id })
+          .from(reconciliations)
+          .where(eq(reconciliations.invoiceId, invoiceId))
+          .limit(1);
+        if (!remaining) {
+          await tx
+            .update(invoices)
+            .set({ status: 'pending', updatedAt: new Date() })
+            .where(and(eq(invoices.id, invoiceId), eq(invoices.status, 'paid')));
+        }
+      }
     });
 
     return NextResponse.json({ ok: true });

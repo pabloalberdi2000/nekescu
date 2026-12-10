@@ -89,7 +89,11 @@ export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTabl
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {paginate(invoices, page).map((invoice) => (
-              <tr key={invoice.id} className="hover:bg-gray-50">
+              <tr
+                key={invoice.id}
+                className={`hover:bg-gray-50 ${onEdit ? 'cursor-pointer' : ''}`}
+                onClick={() => onEdit?.(invoice)}
+              >
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                   {invoice.invoiceNumber || '-'}
                 </td>
@@ -105,7 +109,7 @@ export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTabl
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900 text-right">
                   {formatCurrency(invoice.total)}
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-end gap-2">
                     {onView && (
                       <button

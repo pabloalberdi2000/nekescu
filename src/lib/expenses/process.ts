@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   bankTransactions,
@@ -119,6 +119,10 @@ async function linkToMovement(invoiceId: string, total: number, issueDate: Date)
 
   const transactionId = nearest[0].id;
   await db.insert(reconciliations).values({ transactionId, invoiceId, matchType: 'auto' });
+  await db
+    .update(invoices)
+    .set({ status: 'paid', updatedAt: new Date() })
+    .where(and(eq(invoices.id, invoiceId), ne(invoices.status, 'cancelled')));
   await db
     .update(bankTransactions)
     .set({ reconciled: true, reconciledAt: new Date() })
