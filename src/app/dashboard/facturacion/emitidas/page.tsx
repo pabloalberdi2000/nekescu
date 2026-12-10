@@ -207,6 +207,7 @@ export default function FacturasEmitidasPage() {
       </div>
 
       <InvoiceTable
+        contactNames={Object.fromEntries(tenants.map((tenant) => [tenant.id, tenant.name]))}
         invoices={invoices.filter(
           (invoice) =>
             (tenantFilter === 'all' || invoice.contactId === tenantFilter) &&

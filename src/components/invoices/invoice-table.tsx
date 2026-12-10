@@ -7,12 +7,13 @@ import { Pagination, paginate } from '@/components/ui/pagination';
 
 interface InvoiceTableProps {
   invoices: Invoice[];
+  contactNames?: Record<string, string>;
   onEdit?: (invoice: Invoice) => void;
   onDelete?: (id: string) => void;
   onView?: (invoice: Invoice) => void;
 }
 
-export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTableProps) {
+export function InvoiceTable({ invoices, contactNames = {}, onEdit, onDelete, onView }: InvoiceTableProps) {
   const [page, setPage] = useState(1);
 
   const formatCurrency = (value: string | number | null) => {
@@ -74,6 +75,9 @@ export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTabl
                 Fecha
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Inquilino
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Concepto
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -81,6 +85,9 @@ export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTabl
               </th>
               <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Total
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                PDF
               </th>
               <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Acciones
@@ -101,6 +108,9 @@ export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTabl
                   {formatDate(invoice.issueDate)}
                 </td>
                 <td className="px-6 py-4 text-sm text-gray-900">
+                  {(invoice.contactId && contactNames[invoice.contactId]) || '-'}
+                </td>
+                <td className="px-6 py-4 text-sm text-gray-900">
                   {invoice.concept || invoice.description || '-'}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
@@ -108,6 +118,15 @@ export function InvoiceTable({ invoices, onEdit, onDelete, onView }: InvoiceTabl
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900 text-right">
                   {formatCurrency(invoice.total)}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm" onClick={(e) => e.stopPropagation()}>
+                  {invoice.pdfPath ? (
+                    <a href={`/api/invoices/${invoice.id}/pdf`} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline">
+                      Ver PDF
+                    </a>
+                  ) : (
+                    '-'
+                  )}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-end gap-2">
