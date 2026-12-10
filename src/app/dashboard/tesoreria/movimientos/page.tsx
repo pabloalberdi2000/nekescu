@@ -1,6 +1,6 @@
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { bankAccounts, bankTransactions, documents, invoices, movementDocuments, reconciliations } from '@/lib/db/schema';
+import { bankAccounts, bankTransactions, contacts, documents, invoices, movementDocuments, properties, reconciliations } from '@/lib/db/schema';
 import { StatementUpload } from '@/components/bank/statement-upload';
 import { AccountSelector } from '@/components/bank/account-selector';
 import { MovementsTable, MovementRow, InvoiceOption } from '@/components/bank/movements-table';
@@ -35,6 +35,27 @@ export default async function MovimientosPage({
     .from(documents)
     .where(eq(documents.companyId, companyId))
     .orderBy(desc(documents.createdAt));
+
+  const tenantRows = await db
+    .select({ id: contacts.id, name: contacts.name, nif: contacts.nif })
+    .from(contacts)
+    .where(and(eq(contacts.companyId, companyId), eq(contacts.type, 'tenant')))
+    .orderBy(asc(contacts.name));
+
+  const propertyRows = await db
+    .select({ id: properties.id, name: properties.name })
+    .from(properties)
+    .where(eq(properties.companyId, companyId))
+    .orderBy(asc(properties.name));
+
+  const TBAI_SERIES = 'TB-2026-F';
+  const seriesRows = await db
+    .select({ number: invoices.invoiceNumber })
+    .from(invoices)
+    .where(and(eq(invoices.companyId, companyId), eq(invoices.type, 'issued'), eq(invoices.series, TBAI_SERIES)));
+  const nextNumber = String(
+    Math.max(0, ...seriesRows.map((row) => parseInt(row.number ?? '0', 10)).filter(Number.isFinite)) + 1
+  );
 
   const movementRows: MovementRow[] = selected
     ? (
@@ -136,7 +157,15 @@ export default async function MovimientosPage({
             <p className="text-gray-600">Esta cuenta todavía no tiene movimientos</p>
           </div>
         ) : (
-          <MovementsTable movements={movementRows} invoices={invoiceOptions} allDocuments={allDocuments} />
+          <MovementsTable
+          movements={movementRows}
+          invoices={invoiceOptions}
+          allDocuments={allDocuments}
+          tenants={tenantRows}
+          properties={propertyRows}
+          defaultSeries={TBAI_SERIES}
+          defaultNumber={nextNumber}
+        />
         ))}
     </div>
   );

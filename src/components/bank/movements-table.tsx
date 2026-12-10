@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import { Pagination, paginate } from '@/components/ui/pagination';
 import { MovementDocuments, DocumentOption } from '@/components/bank/movement-documents';
+import { SendTbaiButton, TbaiProperty, TbaiTenant } from '@/components/bank/send-tbai-modal';
 
 export interface MovementRow {
   id: string;
@@ -80,10 +81,18 @@ export function MovementsTable({
   movements,
   invoices,
   allDocuments,
+  tenants,
+  properties,
+  defaultSeries,
+  defaultNumber,
 }: {
   movements: MovementRow[];
   invoices: InvoiceOption[];
   allDocuments: DocumentOption[];
+  tenants: TbaiTenant[];
+  properties: TbaiProperty[];
+  defaultSeries: string;
+  defaultNumber: string;
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>('all');
@@ -271,6 +280,15 @@ export function MovementsTable({
                               <button onClick={() => openLink(movement)} className="text-xs text-indigo-600 hover:underline">
                                 Vincular
                               </button>
+                            )}
+                            {movement.type === 'credit' && !movement.invoiceNotRequired && (
+                              <SendTbaiButton
+                                movement={{ id: movement.id, date: movement.date, amount: movement.amount, description: movement.description }}
+                                tenants={tenants}
+                                properties={properties}
+                                defaultSeries={defaultSeries}
+                                defaultNumber={defaultNumber}
+                              />
                             )}
                             <button onClick={() => toggleNotRequired(movement)} className="text-xs text-gray-600 hover:underline">
                               {movement.invoiceNotRequired ? 'Quitar marca' : 'No requiere factura'}

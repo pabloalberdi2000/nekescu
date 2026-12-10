@@ -8,13 +8,12 @@ import { Pagination, paginate } from '@/components/ui/pagination';
 interface InvoiceTableProps {
   invoices: Invoice[];
   contactNames?: Record<string, string>;
-  onSendTbai?: (invoice: Invoice) => void;
   onEdit?: (invoice: Invoice) => void;
   onDelete?: (id: string) => void;
   onView?: (invoice: Invoice) => void;
 }
 
-export function InvoiceTable({ invoices, contactNames = {}, onSendTbai, onEdit, onDelete, onView }: InvoiceTableProps) {
+export function InvoiceTable({ invoices, contactNames = {}, onEdit, onDelete, onView }: InvoiceTableProps) {
   const [page, setPage] = useState(1);
 
   const formatCurrency = (value: string | number | null) => {
@@ -131,14 +130,6 @@ export function InvoiceTable({ invoices, contactNames = {}, onSendTbai, onEdit, 
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-end gap-2">
-                    {onSendTbai && invoice.type === 'issued' && !invoice.b2brouterInvoiceId && (
-                      <button
-                        onClick={() => onSendTbai(invoice)}
-                        className="px-2.5 py-1 text-xs font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700"
-                      >
-                        Enviar a TicketBAI
-                      </button>
-                    )}
                     {invoice.b2brouterInvoiceId && (
                       <span className="text-xs font-medium text-green-700">TicketBAI</span>
                     )}
