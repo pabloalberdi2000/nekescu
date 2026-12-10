@@ -1,6 +1,6 @@
 import { asc, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { bankAccounts, bankTransactions, invoices, reconciliations } from '@/lib/db/schema';
+import { bankAccounts, bankTransactions, documents, invoices, movementDocuments, reconciliations } from '@/lib/db/schema';
 import { StatementUpload } from '@/components/bank/statement-upload';
 import { AccountSelector } from '@/components/bank/account-selector';
 import { MovementsTable, MovementRow, InvoiceOption } from '@/components/bank/movements-table';
@@ -46,6 +46,8 @@ export default async function MovimientosPage({
         amount: row.movement.amount,
         balanceAfter: row.movement.balanceAfter,
         note: row.movement.notes,
+        invoiceNotRequired: row.movement.invoiceNotRequired,
+        documents: linkedDocuments.filter((doc) => doc.transactionId === row.movement.id).map((doc) => ({ id: doc.id, title: doc.title })),
         invoice: row.invoiceId
           ? {
               id: row.invoiceId,
@@ -58,6 +60,23 @@ export default async function MovimientosPage({
           : null,
       }))
     : [];
+
+  const linkedDocuments = selected
+    ? await db
+        .select({ transactionId: movementDocuments.transactionId, id: documents.id, title: documents.title })
+        .from(movementDocuments)
+        .innerJoin(documents, eq(documents.id, movementDocuments.documentId))
+        .innerJoin(bankTransactions, eq(bankTransactions.id, movementDocuments.transactionId))
+        .where(eq(bankTransactions.accountId, selected.id))
+    : [];
+
+  const allDocuments = (
+    await db
+      .select({ id: documents.id, title: documents.title })
+      .from(documents)
+      .where(eq(documents.companyId, companyId))
+      .orderBy(desc(documents.createdAt))
+  );
 
   const invoiceOptions: InvoiceOption[] = (
     await db
@@ -119,7 +138,7 @@ export default async function MovimientosPage({
             <p className="text-gray-600">Esta cuenta todavía no tiene movimientos</p>
           </div>
         ) : (
-          <MovementsTable movements={movementRows} invoices={invoiceOptions} />
+          <MovementsTable movements={movementRows} invoices={invoiceOptions} allDocuments={allDocuments} />
         ))}
     </div>
   );

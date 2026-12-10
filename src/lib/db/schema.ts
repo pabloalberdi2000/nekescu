@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, numeric, boolean, jsonb, pgEnum } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, timestamp, numeric, boolean, jsonb, pgEnum, primaryKey } from 'drizzle-orm/pg-core';
 
 // ============ ENUMS ============
 export const invoiceTypeEnum = pgEnum('invoice_type', ['issued', 'received']);
@@ -171,6 +171,7 @@ export const bankTransactions = pgTable('bank_transactions', {
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   balanceAfter: numeric('balance_after', { precision: 12, scale: 2 }),
   notes: text('notes'),
+  invoiceNotRequired: boolean('invoice_not_required').notNull().default(false),
   currency: text('currency').default('EUR'),
 
   description: text('description'),
@@ -205,6 +206,29 @@ export const reconciliations = pgTable('reconciliations', {
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
+
+// ============ DOCUMENTOS (justificantes vinculables a movimientos) ============
+export const documents = pgTable('documents', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  companyId: uuid('company_id').references(() => companies.id).notNull(),
+  title: text('title').notNull(),
+  type: text('type').notNull().default('otro'),
+  description: text('description'),
+  documentDate: timestamp('document_date', { mode: 'date' }),
+  pdfPath: text('pdf_path'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+export const movementDocuments = pgTable(
+  'movement_documents',
+  {
+    transactionId: uuid('transaction_id').references(() => bankTransactions.id, { onDelete: 'cascade' }).notNull(),
+    documentId: uuid('document_id').references(() => documents.id, { onDelete: 'cascade' }).notNull(),
+    createdAt: timestamp('created_at').defaultNow(),
+  },
+  (table) => ({ pk: primaryKey({ columns: [table.transactionId, table.documentId] }) })
+);
 
 // ============ EMAILS PROCESADOS (facturas recibidas por correo) ============
 export const processedEmails = pgTable('processed_emails', {

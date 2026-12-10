@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import { Pagination, paginate } from '@/components/ui/pagination';
+import { MovementDocuments, DocumentOption } from '@/components/bank/movement-documents';
 
 export interface MovementRow {
   id: string;
@@ -13,6 +14,8 @@ export interface MovementRow {
   amount: string;
   balanceAfter: string | null;
   note: string | null;
+  invoiceNotRequired: boolean;
+  documents: DocumentOption[];
   invoice: LinkedInvoice | null;
 }
 
@@ -27,7 +30,7 @@ export interface LinkedInvoice {
 
 export type InvoiceOption = LinkedInvoice & { issueDate: string };
 
-type Filter = 'all' | 'unlinked' | 'linked';
+type Filter = 'all' | 'unlinked' | 'linked' | 'notRequired';
 
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const dateFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC' });
@@ -73,7 +76,15 @@ function NoteField({ id, initial }: { id: string; initial: string | null }) {
   );
 }
 
-export function MovementsTable({ movements, invoices }: { movements: MovementRow[]; invoices: InvoiceOption[] }) {
+export function MovementsTable({
+  movements,
+  invoices,
+  allDocuments,
+}: {
+  movements: MovementRow[];
+  invoices: InvoiceOption[];
+  allDocuments: DocumentOption[];
+}) {
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>('all');
   const [linking, setLinking] = useState<MovementRow | null>(null);
@@ -82,12 +93,14 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(1);
 
-  const unlinkedCount = movements.filter((movement) => !movement.invoice).length;
-  const linkedCount = movements.length - unlinkedCount;
+  const linkedCount = movements.filter((movement) => movement.invoice).length;
+  const notRequiredCount = movements.filter((movement) => !movement.invoice && movement.invoiceNotRequired).length;
+  const unlinkedCount = movements.length - linkedCount - notRequiredCount;
 
   const visible = movements.filter((movement) => {
-    if (filter === 'unlinked') return !movement.invoice;
+    if (filter === 'unlinked') return !movement.invoice && !movement.invoiceNotRequired;
     if (filter === 'linked') return Boolean(movement.invoice);
+    if (filter === 'notRequired') return !movement.invoice && movement.invoiceNotRequired;
     return true;
   });
 
@@ -132,6 +145,20 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
     }
   };
 
+  const toggleNotRequired = async (movement: MovementRow) => {
+    const response = await fetch(`/api/bank-transactions/${movement.id}/invoice-not-required`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value: !movement.invoiceNotRequired }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      alert(body.error ?? 'Error al actualizar el movimiento');
+      return;
+    }
+    router.refresh();
+  };
+
   const unlink = async (movement: MovementRow) => {
     if (!confirm('¿Desvincular la factura de este movimiento?')) return;
     const response = await fetch(`/api/bank-transactions/${movement.id}/link`, { method: 'DELETE' });
@@ -146,6 +173,7 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
     { value: 'all', label: 'Todos', count: movements.length },
     { value: 'unlinked', label: 'Sin factura', count: unlinkedCount },
     { value: 'linked', label: 'Con factura', count: linkedCount },
+    { value: 'notRequired', label: 'No requiere factura', count: notRequiredCount },
   ];
 
   return (
@@ -176,6 +204,7 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Importe</th>
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Saldo</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notas</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Documentos</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Factura</th>
               </tr>
             </thead>
@@ -198,6 +227,9 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
                     </td>
                     <td className="px-6 py-3 text-sm">
                       <NoteField key={movement.id} id={movement.id} initial={movement.note} />
+                    </td>
+                    <td className="px-6 py-3 text-sm">
+                      <MovementDocuments movementId={movement.id} linked={movement.documents} allDocuments={allDocuments} />
                     </td>
                     <td className="px-6 py-3 whitespace-nowrap text-sm">
                       {movement.invoice ? (
@@ -225,12 +257,25 @@ export function MovementsTable({ movements, invoices }: { movements: MovementRow
                         </div>
                       ) : (
                         <div className="flex w-80 items-center justify-between gap-3">
-                          <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
-                            Sin factura
-                          </span>
-                          <button onClick={() => openLink(movement)} className="shrink-0 text-xs text-indigo-600 hover:underline">
-                            Vincular
-                          </button>
+                          {movement.invoiceNotRequired ? (
+                            <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
+                              No requiere factura
+                            </span>
+                          ) : (
+                            <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                              Sin factura
+                            </span>
+                          )}
+                          <div className="flex shrink-0 items-center gap-3">
+                            {!movement.invoiceNotRequired && (
+                              <button onClick={() => openLink(movement)} className="text-xs text-indigo-600 hover:underline">
+                                Vincular
+                              </button>
+                            )}
+                            <button onClick={() => toggleNotRequired(movement)} className="text-xs text-gray-600 hover:underline">
+                              {movement.invoiceNotRequired ? 'Quitar marca' : 'No requiere factura'}
+                            </button>
+                          </div>
                         </div>
                       )}
                     </td>

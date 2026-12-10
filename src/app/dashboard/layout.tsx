@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   Building2,
   Users,
+  FolderOpen,
   FileText,
   Wallet,
   Settings,
@@ -71,6 +72,14 @@ export default async function DashboardLayout({
           >
             <Users size={20} />
             <span className="font-medium">Contactos</span>
+          </Link>
+
+          <Link
+            href="/dashboard/documentos"
+            className="flex items-center gap-3 px-4 py-3 text-gray-700 rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all duration-200"
+          >
+            <FolderOpen size={20} />
+            <span className="font-medium">Documentos</span>
           </Link>
 
           <div className="pt-4">
