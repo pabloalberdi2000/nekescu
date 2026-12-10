@@ -55,6 +55,8 @@ export async function sendMovementToTbai(input: SendTbaiInput) {
       name: contact.name,
       nif: contact.nif,
       address: contact.address,
+      postalCode: contact.postalCode,
+      city: contact.city,
       email: contact.email,
     });
     await db.update(contacts).set({ b2brouterContactId: b2bContactId }).where(eq(contacts.id, contact.id));

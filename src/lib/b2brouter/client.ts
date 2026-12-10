@@ -24,10 +24,14 @@ async function b2bJson<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+const plainNif = (nif: string) => nif.replace(/^ES/i, '').trim();
+
 export interface ContactData {
   name: string;
   nif: string;
   address: string | null;
+  postalCode: string | null;
+  city: string | null;
   email: string | null;
 }
 
@@ -37,11 +41,13 @@ export async function createB2bContact(contact: ContactData): Promise<number> {
     body: JSON.stringify({
       contact: {
         name: contact.name,
-        tin_value: contact.nif,
+        tin_value: plainNif(contact.nif),
         tin_scheme: TIN_SCHEME_NIF,
         country: 'es',
         language: 'es',
         address: contact.address ?? undefined,
+        postalcode: contact.postalCode ?? undefined,
+        city: contact.city ?? undefined,
         email: contact.email ?? undefined,
         is_client: true,
         is_provider: false,
@@ -76,7 +82,7 @@ export async function createAndSendInvoice(data: InvoiceData): Promise<number> {
         delivery_date: data.deliveryDate,
         currency: 'EUR',
         contact_id: data.b2bContactId,
-        contact: { name: data.contactName, tin_value: data.contactNif, country: 'es' },
+        contact: { name: data.contactName, tin_value: plainNif(data.contactNif), country: 'es' },
         invoice_lines_attributes: [
           {
             quantity: 1,

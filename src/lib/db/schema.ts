@@ -55,6 +55,8 @@ export const contacts = pgTable('contacts', {
   email: text('email'),
   phone: text('phone'),
   address: text('address'),
+  postalCode: text('postal_code'),
+  city: text('city'),
   iban: text('iban'),
   notes: text('notes'),
   b2brouterContactId: integer('b2brouter_contact_id'),

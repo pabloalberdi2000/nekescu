@@ -8,6 +8,8 @@ export const contactSchema = z.object({
   email: z.string().email('Email inválido').optional().or(z.literal('')),
   phone: z.string().optional(),
   address: z.string().optional(),
+  postalCode: z.string().trim().max(10, 'Código postal no válido').optional(),
+  city: z.string().trim().optional(),
   iban: z.string().optional(),
   notes: z.string().optional(),
 });

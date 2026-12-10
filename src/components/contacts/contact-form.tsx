@@ -36,6 +36,8 @@ export function ContactForm({ contact, defaultType = 'tenant', onSubmit, onCance
       email: contact?.email ?? '',
       phone: contact?.phone ?? '',
       address: contact?.address ?? '',
+      postalCode: contact?.postalCode ?? '',
+      city: contact?.city ?? '',
       iban: contact?.iban ?? '',
       notes: contact?.notes ?? '',
     },
@@ -91,6 +93,17 @@ export function ContactForm({ contact, defaultType = 'tenant', onSubmit, onCance
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Dirección</label>
             <input {...register('address')} type="text" className={inputClass} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Código postal</label>
+              <input {...register('postalCode')} type="text" className={inputClass} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Ciudad</label>
+              <input {...register('city')} type="text" className={inputClass} />
+            </div>
           </div>
 
           <div>
