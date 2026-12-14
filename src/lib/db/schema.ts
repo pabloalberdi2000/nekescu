@@ -257,6 +257,26 @@ export const accountingDocuments = pgTable('accounting_documents', {
   createdAt: timestamp('created_at').defaultNow(),
 });
 
+// ============ LIBRO DIARIO ============
+export const journalEntries = pgTable('journal_entries', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  companyId: uuid('company_id').references(() => companies.id).notNull(),
+  entryDate: timestamp('entry_date', { mode: 'date' }).notNull(),
+  description: text('description').notNull(),
+  source: text('source').notNull(),
+  sourceId: uuid('source_id'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+export const journalLines = pgTable('journal_lines', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  entryId: uuid('entry_id').references(() => journalEntries.id, { onDelete: 'cascade' }).notNull(),
+  accountCode: text('account_code').notNull(),
+  accountName: text('account_name').notNull(),
+  debit: numeric('debit', { precision: 14, scale: 2 }).notNull().default('0'),
+  credit: numeric('credit', { precision: 14, scale: 2 }).notNull().default('0'),
+});
+
 // ============ APP SETTINGS (tokens de integraciones) ============
 export const appSettings = pgTable('app_settings', {
   key: text('key').primaryKey(),
