@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
         .insert(journalEntries)
         .values({
           companyId: process.env.DEFAULT_COMPANY_ID!,
-          entryDate: new Date(body.entryDate),
+          entryDate: body.entryDate,
           description: body.description,
           source: 'manual',
         })

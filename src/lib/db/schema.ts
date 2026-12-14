@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, numeric, boolean, jsonb, pgEnum, primaryKey, integer } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, timestamp, numeric, boolean, jsonb, pgEnum, primaryKey, integer, date } from 'drizzle-orm/pg-core';
 
 // ============ ENUMS ============
 export const invoiceTypeEnum = pgEnum('invoice_type', ['issued', 'received']);
@@ -261,7 +261,7 @@ export const accountingDocuments = pgTable('accounting_documents', {
 export const journalEntries = pgTable('journal_entries', {
   id: uuid('id').defaultRandom().primaryKey(),
   companyId: uuid('company_id').references(() => companies.id).notNull(),
-  entryDate: timestamp('entry_date', { mode: 'date' }).notNull(),
+  entryDate: date('entry_date', { mode: 'string' }).notNull(),
   description: text('description').notNull(),
   source: text('source').notNull(),
   sourceId: uuid('source_id'),

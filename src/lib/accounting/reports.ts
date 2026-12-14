@@ -10,7 +10,7 @@ export interface TrialRow {
   balance: number;
 }
 
-export async function getTrialBalance(companyId: string, to: Date): Promise<TrialRow[]> {
+export async function getTrialBalance(companyId: string, to: string): Promise<TrialRow[]> {
   const rows = await db
     .select({
       code: journalLines.accountCode,
@@ -80,8 +80,8 @@ export function buildBalanceSheet(trial: TrialRow[]): BalanceSheet {
 }
 
 export async function getPyg(companyId: string, year: number) {
-  const from = new Date(`${year}-01-01`);
-  const to = new Date(`${year}-12-31`);
+  const from = `${year}-01-01`;
+  const to = `${year}-12-31`;
   const rows = await db
     .select({
       code: journalLines.accountCode,

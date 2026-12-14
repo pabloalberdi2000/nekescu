@@ -25,7 +25,7 @@ export default async function DiarioPage() {
 
   const rows: JournalEntryRow[] = entries.map((entry) => ({
     id: entry.id,
-    entryDate: entry.entryDate.toISOString(),
+    entryDate: entry.entryDate,
     description: entry.description,
     source: entry.source,
     lines: lines

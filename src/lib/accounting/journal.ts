@@ -34,7 +34,7 @@ async function insertEntry(
   await db.transaction(async (tx) => {
     const [entry] = await tx
       .insert(journalEntries)
-      .values({ companyId, entryDate, description, source, sourceId })
+      .values({ companyId, entryDate: entryDate.toISOString().slice(0, 10), description, source, sourceId })
       .returning({ id: journalEntries.id });
     await tx.insert(journalLines).values(
       lines.map((line) => ({

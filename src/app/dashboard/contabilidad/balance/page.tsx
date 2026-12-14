@@ -39,7 +39,7 @@ export default async function BalancePage({
   const { year: yearParam } = await searchParams;
   const companyId = process.env.DEFAULT_COMPANY_ID!;
   const year = Number(yearParam) || 2026;
-  const yearEnd = new Date(`${year}-12-31`);
+  const yearEnd = `${year}-12-31`;
 
   const trial = await getTrialBalance(companyId, yearEnd);
   const sheet = buildBalanceSheet(trial);
