@@ -245,6 +245,18 @@ export const processedEmails = pgTable('processed_emails', {
   processedAt: timestamp('processed_at').defaultNow(),
 });
 
+// ============ DOCUMENTOS CONTABLES (balance y PyG por ejercicio) ============
+export const accountingDocuments = pgTable('accounting_documents', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  companyId: uuid('company_id').references(() => companies.id).notNull(),
+  fiscalYear: integer('fiscal_year').notNull(),
+  kind: text('kind').notNull(),
+  fileName: text('file_name').notNull(),
+  storagePath: text('storage_path').notNull(),
+  contentType: text('content_type'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
 // ============ APP SETTINGS (tokens de integraciones) ============
 export const appSettings = pgTable('app_settings', {
   key: text('key').primaryKey(),
