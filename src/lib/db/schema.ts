@@ -259,6 +259,21 @@ export const accountingDocuments = pgTable('accounting_documents', {
   createdAt: timestamp('created_at').defaultNow(),
 });
 
+// ============ HIPOTECAS ============
+export const mortgages = pgTable('mortgages', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  companyId: uuid('company_id').references(() => companies.id).notNull(),
+  name: text('name').notNull(),
+  loanNumber: text('loan_number'),
+  propertyId: uuid('property_id').references(() => properties.id, { onDelete: 'set null' }),
+  accountCode: text('account_code').notNull(),
+  accountName: text('account_name').notNull(),
+  fileName: text('file_name'),
+  storagePath: text('storage_path'),
+  contentType: text('content_type'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
 // ============ REGLAS CONTABLES ============
 export const accountingRules = pgTable('accounting_rules', {
   id: uuid('id').defaultRandom().primaryKey(),

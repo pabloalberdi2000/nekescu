@@ -90,6 +90,14 @@ export default async function DashboardLayout({
             <span className="font-medium">Contabilidad</span>
           </Link>
 
+          <Link
+            href="/dashboard/hipotecas"
+            className="flex items-center gap-3 px-4 py-3 text-gray-700 rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all duration-200"
+          >
+            <FileText size={20} />
+            <span className="font-medium">Hipotecas</span>
+          </Link>
+
           <div className="pt-4">
             <p className="px-4 text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
               Facturación
