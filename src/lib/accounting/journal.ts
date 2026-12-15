@@ -3,14 +3,16 @@ import { db } from '@/lib/db';
 import {
   bankAccounts,
   bankTransactions,
+  contacts,
   invoices,
   journalEntries,
   journalLines,
   mortgageInstallments,
   mortgages,
+  properties,
   reconciliations,
 } from '@/lib/db/schema';
-import { loadRules, matchRule } from '@/lib/accounting/rules';
+import { loadRules, matchRule, type Rule } from '@/lib/accounting/rules';
 
 export const ACCOUNTS = {
   bank: { code: '572', name: 'Bancos c/c' },
@@ -18,10 +20,37 @@ export const ACCOUNTS = {
   suppliers: { code: '400', name: 'Proveedores' },
   rentIncome: { code: '752', name: 'Ingresos por arrendamientos' },
   otherServices: { code: '629', name: 'Otros servicios' },
-  mortgageInterest: { code: '6620000', name: 'Intereses de deudas' },
+  mortgageInterest: { code: '6620000', name: 'Intereses de deudas con entidades de crédito' },
 } as const;
 
+// Agua: el suministro lo marca la dirección de la factura (propiedad), no el proveedor.
+const WATER_BY_PROPERTY: Array<{ match: RegExp; account: { code: string; name: string } }> = [
+  { match: /guias/i, account: { code: '6280002', name: 'Suministro agua - Guias' } },
+  { match: /calerito/i, account: { code: '6280001', name: 'Suministro agua - Calerito' } },
+];
+
 type Account = { code: string; name: string };
+
+// Cuenta de gasto de una factura recibida: agua por propiedad, resto por reglas, y por último 629.
+export function receivedExpenseAccount(
+  rules: Rule[],
+  contactName: string | null,
+  propertyName: string | null,
+  description: string | null,
+  total: number
+): Account {
+  if (/aguas/i.test(contactName ?? '')) {
+    const byProperty = WATER_BY_PROPERTY.find((w) => w.match.test(propertyName ?? ''));
+    if (byProperty) return byProperty.account;
+  }
+  const rule = matchRule(rules, {
+    description: `${contactName ?? ''} ${description ?? ''}`,
+    type: 'debit',
+    amount: String(total),
+  });
+  if (rule) return { code: rule.accountCode, name: rule.accountName };
+  return ACCOUNTS.otherServices;
+}
 type Line = { account: Account; debit: number; credit: number };
 
 const FROM = new Date('2026-01-01');
@@ -65,17 +94,24 @@ export async function generateJournalFrom2026(companyId: string) {
   const summary: { invoices: number; movements: number; mortgages?: number } = { invoices: 0, movements: 0 };
 
   const invoiceRows = await db
-    .select()
+    .select({ invoice: invoices, contactName: contacts.name, propertyName: properties.name })
     .from(invoices)
+    .leftJoin(contacts, eq(contacts.id, invoices.contactId))
+    .leftJoin(properties, eq(properties.id, invoices.propertyId))
     .where(and(eq(invoices.companyId, companyId), gte(invoices.issueDate, FROM), ne(invoices.status, 'cancelled')));
-  const doneInvoices = await existingSourceIds('invoice', invoiceRows.map((i) => i.id));
+  const doneInvoices = await existingSourceIds('invoice', invoiceRows.map((r) => r.invoice.id));
+  const rules = await loadRules(companyId);
 
-  for (const invoice of invoiceRows) {
+  for (const { invoice, contactName, propertyName } of invoiceRows) {
     if (doneInvoices.has(invoice.id)) continue;
     const total = Number(invoice.total);
     const label = `${invoice.series ?? ''}-${invoice.invoiceNumber ?? ''}`;
     const description = `Factura ${invoice.type === 'issued' ? 'emitida' : 'recibida'} ${label}`;
 
+    const expense =
+      invoice.type === 'received'
+        ? receivedExpenseAccount(rules, contactName, propertyName, invoice.description ?? invoice.concept, total)
+        : null;
     const lines: Line[] =
       invoice.type === 'issued'
         ? [
@@ -83,7 +119,7 @@ export async function generateJournalFrom2026(companyId: string) {
             { account: ACCOUNTS.rentIncome, debit: 0, credit: total },
           ]
         : [
-            { account: ACCOUNTS.otherServices, debit: total, credit: 0 },
+            { account: expense!, debit: total, credit: 0 },
             { account: ACCOUNTS.suppliers, debit: 0, credit: total },
           ];
 
@@ -111,7 +147,6 @@ export async function generateJournalFrom2026(companyId: string) {
     movementRows.map((row) => row.movement.id)
   );
 
-  const rules = await loadRules(companyId);
   const plannedMortgage = await planMortgageInstallments(companyId, accountIds);
   const mortgageMovementIds = new Set(plannedMortgage.map((p) => p.movement.id));
 
