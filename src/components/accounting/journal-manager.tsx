@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Search, Trash2 } from 'lucide-react';
 
 export interface JournalLineRow {
   id: string;
@@ -21,14 +21,23 @@ export interface JournalEntryRow {
 }
 
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
-const dateFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC' });
+const dateFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' });
 const inputClass = 'px-2 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
 
 const SOURCE_LABELS: Record<string, string> = {
   opening_balance: 'Apertura',
   invoice: 'Factura',
   bank_movement: 'Movimiento',
+  mortgage_installment: 'Hipoteca',
   manual: 'Manual',
+};
+
+const SOURCE_STYLES: Record<string, string> = {
+  opening_balance: 'bg-gray-100 text-gray-700',
+  invoice: 'bg-blue-100 text-blue-800',
+  bank_movement: 'bg-emerald-100 text-emerald-800',
+  mortgage_installment: 'bg-violet-100 text-violet-800',
+  manual: 'bg-amber-100 text-amber-800',
 };
 
 interface DraftLine {
@@ -47,6 +56,20 @@ export function JournalManager({ entries }: { entries: JournalEntryRow[] }) {
   const [entryDate, setEntryDate] = useState(new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([emptyLine(), emptyLine()]);
+  const [query, setQuery] = useState('');
+  const [source, setSource] = useState('all');
+
+  const q = query.trim().toLowerCase();
+  const filtered = entries.filter(
+    (entry) =>
+      (source === 'all' || entry.source === source) &&
+      (!q ||
+        entry.description.toLowerCase().includes(q) ||
+        entry.lines.some((line) => line.accountCode.includes(q) || line.accountName.toLowerCase().includes(q)))
+  );
+  const sumDebit = filtered.reduce((sum, entry) => sum + entry.lines.reduce((s, l) => s + l.debit, 0), 0);
+  const sumCredit = filtered.reduce((sum, entry) => sum + entry.lines.reduce((s, l) => s + l.credit, 0), 0);
+  const sumsBalanced = Math.abs(sumDebit - sumCredit) < 0.005;
 
   const totalDebit = lines.reduce((sum, line) => sum + (Number(line.debit) || 0), 0);
   const totalCredit = lines.reduce((sum, line) => sum + (Number(line.credit) || 0), 0);
@@ -174,60 +197,105 @@ export function JournalManager({ entries }: { entries: JournalEntryRow[] }) {
         </div>
       )}
 
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <table className="min-w-full text-sm">
-          <thead className="bg-gray-50">
-            <tr className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              <th className="px-6 py-3">Fecha</th>
-              <th className="px-6 py-3">Cuenta</th>
-              <th className="px-6 py-3">Descripción</th>
-              <th className="px-6 py-3 text-right">Debe</th>
-              <th className="px-6 py-3 text-right">Haber</th>
-              <th className="px-6 py-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <EntryRows key={entry.id} entry={entry} onDelete={() => remove(entry)} />
-            ))}
-          </tbody>
-        </table>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Stat label="Asientos" value={String(filtered.length)} />
+        <Stat label="Total debe" value={eur.format(sumDebit)} />
+        <Stat label="Total haber" value={eur.format(sumCredit)} />
+        <Stat
+          label="Cuadre"
+          value={sumsBalanced ? 'Cuadra' : 'No cuadra'}
+          tone={sumsBalanced ? 'text-green-700' : 'text-red-700'}
+        />
+      </div>
+
+      <div className="flex flex-col md:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar por descripción, cuenta o nombre de cuenta"
+            className={`${inputClass} w-full pl-9 py-2`}
+          />
+        </div>
+        <select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputClass} py-2`}>
+          <option value="all">Todos los orígenes</option>
+          {Object.entries(SOURCE_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="space-y-4">
+        {filtered.length === 0 && <p className="text-center text-gray-500 py-12">No hay asientos con ese filtro</p>}
+        {filtered.map((entry) => (
+          <EntryCard key={entry.id} entry={entry} onDelete={() => remove(entry)} />
+        ))}
       </div>
     </div>
   );
 }
 
-function EntryRows({ entry, onDelete }: { entry: JournalEntryRow; onDelete: () => void }) {
+function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <>
-      {entry.lines.map((line, index) => (
-        <tr key={line.id} className={`border-t border-gray-100 ${index === 0 ? 'bg-gray-50/50' : ''}`}>
-          <td className="px-6 py-1.5 whitespace-nowrap text-gray-500">
-            {index === 0 ? dateFormat.format(new Date(entry.entryDate)) : ''}
-          </td>
-          <td className="px-6 py-1.5 whitespace-nowrap">
-            <span className="font-mono text-gray-700">{line.accountCode}</span>{' '}
-            <span className="text-gray-600">{line.accountName}</span>
-          </td>
-          <td className="px-6 py-1.5 text-gray-900">
-            {index === 0 ? (
-              <>
-                {entry.description}
-                <span className="ml-2 text-xs text-gray-400">{SOURCE_LABELS[entry.source] ?? entry.source}</span>
-              </>
-            ) : null}
-          </td>
-          <td className="px-6 py-1.5 text-right whitespace-nowrap">{line.debit ? eur.format(line.debit) : ''}</td>
-          <td className="px-6 py-1.5 text-right whitespace-nowrap">{line.credit ? eur.format(line.credit) : ''}</td>
-          <td className="px-6 py-1.5 text-right">
-            {index === 0 && entry.source === 'manual' && (
-              <button onClick={onDelete} className="text-red-600 hover:text-red-900" title="Borrar asiento">
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-          </td>
-        </tr>
-      ))}
-    </>
+    <div className="bg-white rounded-lg border border-gray-200 px-5 py-4">
+      <p className="text-xs uppercase tracking-wider text-gray-500">{label}</p>
+      <p className={`mt-1 text-xl font-semibold ${tone ?? 'text-gray-900'}`}>{value}</p>
+    </div>
+  );
+}
+
+function EntryCard({ entry, onDelete }: { entry: JournalEntryRow; onDelete: () => void }) {
+  const debit = entry.lines.reduce((sum, line) => sum + line.debit, 0);
+  const credit = entry.lines.reduce((sum, line) => sum + line.credit, 0);
+  const balanced = Math.abs(debit - credit) < 0.005;
+
+  return (
+    <article className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+      <header className="flex items-start justify-between gap-4 px-5 py-3 bg-gray-50 border-b border-gray-200">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-xs text-gray-500">
+            <span>{dateFormat.format(new Date(entry.entryDate))}</span>
+            <span className={`px-2 py-0.5 rounded-full font-medium ${SOURCE_STYLES[entry.source] ?? 'bg-gray-100 text-gray-700'}`}>
+              {SOURCE_LABELS[entry.source] ?? entry.source}
+            </span>
+          </div>
+          <p className="mt-1 font-medium text-gray-900 truncate">{entry.description}</p>
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="text-sm font-semibold text-gray-900 whitespace-nowrap">{eur.format(debit)}</span>
+          {entry.source === 'manual' && (
+            <button onClick={onDelete} className="text-red-600 hover:text-red-900" title="Borrar asiento">
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      <table className="w-full text-sm">
+        <tbody>
+          {entry.lines.map((line) => (
+            <tr key={line.id} className="border-t border-gray-100">
+              <td className={`py-2 pr-4 ${line.credit ? 'pl-12' : 'pl-5'}`}>
+                <span className="font-mono text-gray-700">{line.accountCode}</span>
+                <span className="ml-3 text-gray-600">{line.accountName}</span>
+              </td>
+              <td className="py-2 px-3 w-36 text-right whitespace-nowrap text-gray-900">{line.debit ? eur.format(line.debit) : ''}</td>
+              <td className="py-2 px-5 w-36 text-right whitespace-nowrap text-gray-900">{line.credit ? eur.format(line.credit) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <footer className="flex justify-end gap-6 px-5 py-2 text-xs border-t border-gray-200 bg-gray-50">
+        <span className="text-gray-500">Debe {eur.format(debit)}</span>
+        <span className="text-gray-500">Haber {eur.format(credit)}</span>
+        <span className={balanced ? 'text-green-700 font-medium' : 'text-red-700 font-medium'}>
+          {balanced ? 'Cuadra' : 'No cuadra'}
+        </span>
+      </footer>
+    </article>
   );
 }
