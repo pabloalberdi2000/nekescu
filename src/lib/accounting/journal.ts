@@ -6,6 +6,8 @@ import {
   invoices,
   journalEntries,
   journalLines,
+  mortgageInstallments,
+  mortgages,
   reconciliations,
 } from '@/lib/db/schema';
 import { loadRules, matchRule } from '@/lib/accounting/rules';
@@ -16,6 +18,7 @@ export const ACCOUNTS = {
   suppliers: { code: '400', name: 'Proveedores' },
   rentIncome: { code: '752', name: 'Ingresos por arrendamientos' },
   otherServices: { code: '629', name: 'Otros servicios' },
+  mortgageInterest: { code: '6620000', name: 'Intereses de deudas' },
 } as const;
 
 type Account = { code: string; name: string };
@@ -59,7 +62,7 @@ async function existingSourceIds(source: string, ids: string[]) {
 }
 
 export async function generateJournalFrom2026(companyId: string) {
-  const summary = { invoices: 0, movements: 0 };
+  const summary: { invoices: number; movements: number; mortgages?: number } = { invoices: 0, movements: 0 };
 
   const invoiceRows = await db
     .select()
@@ -109,9 +112,12 @@ export async function generateJournalFrom2026(companyId: string) {
   );
 
   const rules = await loadRules(companyId);
+  const plannedMortgage = await planMortgageInstallments(companyId, accountIds);
+  const mortgageMovementIds = new Set(plannedMortgage.map((p) => p.movement.id));
 
   for (const { movement, invoiceType } of movementRows) {
     if (doneMovements.has(movement.id)) continue;
+    if (mortgageMovementIds.has(movement.id)) continue;
     const amount = Number(movement.amount);
     const isCredit = movement.type === 'credit';
     const rule = matchRule(rules, movement);
@@ -149,7 +155,97 @@ export async function generateJournalFrom2026(companyId: string) {
     summary.movements++;
   }
 
+  await bookMortgageInstallments(companyId, plannedMortgage, doneMovements, summary);
+
   return summary;
+}
+
+const MORTGAGE_CONCEPT = /liquid\.?\s*cuota\s*ptmo/i;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dayTime = (date: string | Date) =>
+  typeof date === 'string' ? new Date(`${date}T00:00:00Z`).getTime() : Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+
+type MortgagePlanItem = {
+  installment: typeof mortgageInstallments.$inferSelect;
+  movement: typeof bankTransactions.$inferSelect;
+  account: Account;
+};
+
+// Empareja cada cuota del cuadro con el cargo bancario "Liquid. cuota ptmo" de mismo importe y fecha ±3 días.
+async function planMortgageInstallments(companyId: string, accountIds: string[]) {
+  const mortgageRows = await db
+    .select({ id: mortgages.id, accountCode: mortgages.accountCode, accountName: mortgages.accountName })
+    .from(mortgages)
+    .where(eq(mortgages.companyId, companyId));
+  if (mortgageRows.length === 0) return [] as MortgagePlanItem[];
+
+  const installments = await db
+    .select()
+    .from(mortgageInstallments)
+    .where(inArray(mortgageInstallments.mortgageId, mortgageRows.map((m) => m.id)));
+  if (installments.length === 0) return [] as MortgagePlanItem[];
+
+  const movements = await db
+    .select()
+    .from(bankTransactions)
+    .where(and(inArray(bankTransactions.accountId, accountIds), gte(bankTransactions.transactionDate, FROM)));
+  const candidates = movements.filter((m) => m.type === 'debit' && MORTGAGE_CONCEPT.test(m.description ?? ''));
+
+  const used = new Set<string>();
+  const plan: MortgagePlanItem[] = [];
+  for (const installment of installments) {
+    const target = dayTime(installment.installmentDate);
+    const amount = Number(installment.amount);
+    const movement = candidates
+      .filter(
+        (m) =>
+          !used.has(m.id) &&
+          Math.abs(Number(m.amount) - amount) < 0.005 &&
+          Math.abs(dayTime(m.transactionDate) - target) <= 3 * DAY_MS
+      )
+      .sort((a, b) => Math.abs(dayTime(a.transactionDate) - target) - Math.abs(dayTime(b.transactionDate) - target))[0];
+    if (!movement) continue;
+    used.add(movement.id);
+    const mortgage = mortgageRows.find((m) => m.id === installment.mortgageId)!;
+    plan.push({ installment, movement, account: { code: mortgage.accountCode, name: mortgage.accountName } });
+  }
+  return plan;
+}
+
+// Contabiliza las cuotas emparejadas. Las que ya tienen asiento de movimiento (pagos anteriores) sólo se marcan como pagadas.
+async function bookMortgageInstallments(
+  companyId: string,
+  plan: MortgagePlanItem[],
+  doneMovements: Set<string | null>,
+  summary: { invoices: number; movements: number; mortgages?: number }
+) {
+  let booked = 0;
+  const doneInstallments = await existingSourceIds('mortgage_installment', plan.map((p) => p.installment.id));
+
+  for (const { installment, movement, account } of plan) {
+    // Sólo se contabiliza cuando el cargo real ya está en cuenta corriente (el emparejamiento sale de ahí).
+    if (doneInstallments.has(installment.id) || doneMovements.has(movement.id)) {
+      if (!installment.paid) await db.update(mortgageInstallments).set({ paid: true }).where(eq(mortgageInstallments.id, installment.id));
+      continue;
+    }
+    const amount = Number(installment.amount);
+    await insertEntry(
+      companyId,
+      movement.transactionDate,
+      `Cuota hipoteca ${installment.installmentDate.slice(0, 7)} (capital ${installment.principal} / intereses ${installment.interest})`,
+      'mortgage_installment',
+      installment.id,
+      [
+        { account, debit: Number(installment.principal), credit: 0 },
+        { account: ACCOUNTS.mortgageInterest, debit: Number(installment.interest), credit: 0 },
+        { account: ACCOUNTS.bank, debit: 0, credit: amount },
+      ]
+    );
+    await db.update(mortgageInstallments).set({ paid: true }).where(eq(mortgageInstallments.id, installment.id));
+    booked++;
+  }
+  summary.mortgages = booked;
+  return booked;
 }
 
 export async function applyRulesToUnclassified(companyId: string) {

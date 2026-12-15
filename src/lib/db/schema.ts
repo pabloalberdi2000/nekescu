@@ -274,6 +274,17 @@ export const mortgages = pgTable('mortgages', {
   createdAt: timestamp('created_at').defaultNow(),
 });
 
+export const mortgageInstallments = pgTable('mortgage_installments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  mortgageId: uuid('mortgage_id').references(() => mortgages.id, { onDelete: 'cascade' }).notNull(),
+  installmentDate: date('installment_date', { mode: 'string' }).notNull(),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  principal: numeric('principal', { precision: 14, scale: 2 }).notNull(),
+  interest: numeric('interest', { precision: 14, scale: 2 }).notNull(),
+  pendingPrincipal: numeric('pending_principal', { precision: 14, scale: 2 }).notNull(),
+  paid: boolean('paid').notNull().default(false),
+});
+
 // ============ REGLAS CONTABLES ============
 export const accountingRules = pgTable('accounting_rules', {
   id: uuid('id').defaultRandom().primaryKey(),
