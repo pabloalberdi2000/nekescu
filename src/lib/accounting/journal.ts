@@ -8,6 +8,7 @@ import {
   journalLines,
   reconciliations,
 } from '@/lib/db/schema';
+import { loadRules, matchRule } from '@/lib/accounting/rules';
 
 export const ACCOUNTS = {
   bank: { code: '572', name: 'Bancos c/c' },
@@ -107,10 +108,13 @@ export async function generateJournalFrom2026(companyId: string) {
     movementRows.map((row) => row.movement.id)
   );
 
+  const rules = await loadRules(companyId);
+
   for (const { movement, invoiceType } of movementRows) {
     if (doneMovements.has(movement.id)) continue;
     const amount = Number(movement.amount);
     const isCredit = movement.type === 'credit';
+    const rule = matchRule(rules, movement);
 
     let counter: Account;
     let description: string;
@@ -120,6 +124,12 @@ export async function generateJournalFrom2026(companyId: string) {
     } else if (invoiceType === 'received') {
       counter = ACCOUNTS.suppliers;
       description = `Pago factura recibida - ${movement.description ?? ''}`;
+    } else if (movement.counterAccountCode) {
+      counter = { code: movement.counterAccountCode, name: movement.counterAccountName ?? movement.counterAccountCode };
+      description = `${isCredit ? 'Ingreso' : 'Gasto'} - ${movement.description ?? ''}`;
+    } else if (rule) {
+      counter = { code: rule.accountCode, name: rule.accountName };
+      description = `${rule.name} - ${movement.description ?? ''}`;
     } else {
       counter = isCredit ? ACCOUNTS.rentIncome : ACCOUNTS.otherServices;
       description = `${isCredit ? 'Ingreso' : 'Gasto'} sin factura - ${movement.description ?? ''}`;
@@ -140,4 +150,52 @@ export async function generateJournalFrom2026(companyId: string) {
   }
 
   return summary;
+}
+
+export async function applyRulesToUnclassified(companyId: string) {
+  const rules = await loadRules(companyId);
+  const accountIds = (
+    await db.select({ id: bankAccounts.id }).from(bankAccounts).where(eq(bankAccounts.companyId, companyId))
+  ).map((row) => row.id);
+  if (accountIds.length === 0) return 0;
+
+  const rows = await db
+    .select({ movement: bankTransactions })
+    .from(bankTransactions)
+    .leftJoin(reconciliations, eq(reconciliations.transactionId, bankTransactions.id))
+    .where(
+      and(
+        inArray(bankTransactions.accountId, accountIds),
+        isNull(bankTransactions.counterAccountCode),
+        isNull(reconciliations.id)
+      )
+    );
+
+  let applied = 0;
+  for (const { movement } of rows) {
+    const rule = matchRule(rules, movement);
+    if (!rule) continue;
+    await db
+      .update(bankTransactions)
+      .set({ counterAccountCode: rule.accountCode, counterAccountName: rule.accountName })
+      .where(eq(bankTransactions.id, movement.id));
+    const [entry] = await db
+      .select({ id: journalEntries.id })
+      .from(journalEntries)
+      .where(and(eq(journalEntries.source, 'bank_movement'), eq(journalEntries.sourceId, movement.id)));
+    if (entry) {
+      await db
+        .update(journalLines)
+        .set({ accountCode: rule.accountCode, accountName: rule.accountName })
+        .where(and(eq(journalLines.entryId, entry.id), ne(journalLines.accountCode, ACCOUNTS.bank.code)));
+    }
+    applied++;
+  }
+  return applied;
+}
+
+export async function refreshAccounting(companyId: string) {
+  const applied = await applyRulesToUnclassified(companyId);
+  const generated = await generateJournalFrom2026(companyId);
+  return { reclassified: applied, ...generated };
 }

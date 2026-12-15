@@ -177,6 +177,8 @@ export const bankTransactions = pgTable('bank_transactions', {
   balanceAfter: numeric('balance_after', { precision: 12, scale: 2 }),
   notes: text('notes'),
   invoiceNotRequired: boolean('invoice_not_required').notNull().default(false),
+  counterAccountCode: text('counter_account_code'),
+  counterAccountName: text('counter_account_name'),
   currency: text('currency').default('EUR'),
 
   description: text('description'),
@@ -254,6 +256,22 @@ export const accountingDocuments = pgTable('accounting_documents', {
   fileName: text('file_name').notNull(),
   storagePath: text('storage_path').notNull(),
   contentType: text('content_type'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// ============ REGLAS CONTABLES ============
+export const accountingRules = pgTable('accounting_rules', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  companyId: uuid('company_id').references(() => companies.id).notNull(),
+  name: text('name').notNull(),
+  pattern: text('pattern').notNull(),
+  direction: text('direction').notNull(),
+  amountMin: numeric('amount_min', { precision: 14, scale: 2 }),
+  amountMax: numeric('amount_max', { precision: 14, scale: 2 }),
+  accountCode: text('account_code').notNull(),
+  accountName: text('account_name').notNull(),
+  priority: integer('priority').notNull().default(100),
+  active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow(),
 });
 

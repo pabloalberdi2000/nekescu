@@ -1,3 +1,4 @@
+import { refreshAccounting } from '@/lib/accounting/journal';
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -13,6 +14,7 @@ export async function GET(request: NextRequest) {
   try {
     await db.execute(sql`select 1`);
     const summary = await processExpenseEmails();
+    await refreshAccounting(process.env.DEFAULT_COMPANY_ID!);
     return NextResponse.json(summary);
   } catch (error) {
     console.error('[expenses] Error general:', error);

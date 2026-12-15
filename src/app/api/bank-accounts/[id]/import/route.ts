@@ -1,3 +1,4 @@
+import { refreshAccounting } from '@/lib/accounting/journal';
 import { NextRequest, NextResponse } from 'next/server';
 import { parseStatement, InvalidStatementError } from '@/lib/bank/parse-statement';
 import { AccountNotFoundError, importStatement } from '@/lib/bank/import-statement';
@@ -23,6 +24,7 @@ export async function POST(
 
     const rows = await parseStatement(Buffer.from(await file.arrayBuffer()));
     const result = await importStatement(id, rows);
+    await refreshAccounting(process.env.DEFAULT_COMPANY_ID!);
 
     return NextResponse.json(result);
   } catch (error) {
