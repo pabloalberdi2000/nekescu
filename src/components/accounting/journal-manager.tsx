@@ -22,6 +22,8 @@ export interface JournalEntryRow {
 
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const dateFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' });
+const monthFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+const monthLabel = (ym: string) => monthFormat.format(new Date(`${ym}-01T00:00:00Z`));
 const inputClass = 'px-2 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -59,9 +61,16 @@ export function JournalManager({ entries }: { entries: JournalEntryRow[] }) {
   const [query, setQuery] = useState('');
   const [source, setSource] = useState('all');
 
+  const months = Array.from(new Set(entries.map((entry) => entry.entryDate.slice(0, 7)))).sort().reverse();
+  const [selectedMonth, setMonth] = useState('');
+  const month = months.includes(selectedMonth) ? selectedMonth : (months[0] ?? '');
+  const monthIndex = months.indexOf(month);
+
   const q = query.trim().toLowerCase();
+  const searching = q.length > 0 || source !== 'all';
   const filtered = entries.filter(
     (entry) =>
+      (searching || entry.entryDate.slice(0, 7) === month) &&
       (source === 'all' || entry.source === source) &&
       (!q ||
         entry.description.toLowerCase().includes(q) ||
@@ -196,6 +205,40 @@ export function JournalManager({ entries }: { entries: JournalEntryRow[] }) {
           </div>
         </div>
       )}
+
+      <div className="flex items-center justify-between gap-4 bg-white rounded-lg border border-gray-200 px-4 py-3">
+        <button
+          onClick={() => setMonth(months[monthIndex + 1])}
+          disabled={searching || monthIndex >= months.length - 1}
+          className="px-3 py-1.5 text-sm rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-40"
+        >
+          ← Anterior
+        </button>
+        <div className="flex flex-col items-center gap-1">
+          <p className="font-semibold text-gray-900 capitalize">
+            {searching ? 'Búsqueda en todos los meses' : month ? monthLabel(month) : 'Sin asientos'}
+          </p>
+          <select
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+            disabled={searching}
+            className={`${inputClass} py-1 text-xs`}
+          >
+            {months.map((ym) => (
+              <option key={ym} value={ym}>
+                {monthLabel(ym)} ({entries.filter((e) => e.entryDate.slice(0, 7) === ym).length})
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          onClick={() => setMonth(months[monthIndex - 1])}
+          disabled={searching || monthIndex <= 0}
+          className="px-3 py-1.5 text-sm rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-40"
+        >
+          Siguiente →
+        </button>
+      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Stat label="Asientos" value={String(filtered.length)} />
