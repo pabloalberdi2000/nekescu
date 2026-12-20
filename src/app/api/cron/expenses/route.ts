@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { processExpenseEmails } from '@/lib/expenses/process';
+import { processBankinterAlerts } from '@/lib/bank/bankinter-alerts';
 
 export const maxDuration = 300;
 
@@ -12,10 +13,20 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const companyId = process.env.DEFAULT_COMPANY_ID!;
     await db.execute(sql`select 1`);
     const summary = await processExpenseEmails();
-    await refreshAccounting(process.env.DEFAULT_COMPANY_ID!);
-    return NextResponse.json(summary);
+
+    let bankinter: Awaited<ReturnType<typeof processBankinterAlerts>> | { error: string } = [];
+    try {
+      bankinter = await processBankinterAlerts(companyId);
+    } catch (error) {
+      console.error('[bankinter] Error procesando avisos:', error);
+      bankinter = { error: 'No se pudieron procesar los avisos de Bankinter' };
+    }
+
+    await refreshAccounting(companyId);
+    return NextResponse.json({ ...summary, bankinter });
   } catch (error) {
     console.error('[expenses] Error general:', error);
     return NextResponse.json({ error: 'Error al procesar los correos' }, { status: 500 });
