@@ -23,10 +23,10 @@ export async function POST(
     }
 
     const rows = await parseStatement(Buffer.from(await file.arrayBuffer()));
-    const result = await importStatement(id, rows);
-    await refreshAccounting(process.env.DEFAULT_COMPANY_ID!);
+    const { insertedIds, ...result } = await importStatement(id, rows);
+    const accounting = await refreshAccounting(process.env.DEFAULT_COMPANY_ID!);
 
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, accounting });
   } catch (error) {
     if (error instanceof InvalidStatementError) {
       return NextResponse.json({ error: error.message }, { status: 400 });

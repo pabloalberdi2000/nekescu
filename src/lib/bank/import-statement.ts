@@ -3,6 +3,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bankAccounts, bankTransactions } from '@/lib/db/schema';
 import { InvalidStatementError, StatementRow } from '@/lib/bank/parse-statement';
+import { replaceAlertsWithStatement, type AlertCrossResult } from '@/lib/bank/reconcile-alerts';
 
 export class AccountNotFoundError extends Error {}
 
@@ -11,6 +12,8 @@ export interface ImportResult {
   duplicates: number;
   mismatches: number;
   balance: string;
+  insertedIds: string[];
+  alerts: AlertCrossResult;
 }
 
 const toCents = (value: string | number) => Math.round(Number(value) * 100);
@@ -41,7 +44,7 @@ export async function importStatement(accountId: string, rows: StatementRow[]): 
     const fresh = keyed.filter((item) => !known.has(item.externalId));
 
     if (fresh.length === 0) {
-      return { added: 0, duplicates: keyed.length, mismatches: 0, balance: account.balance ?? '0.00' };
+      return { added: 0, duplicates: keyed.length, mismatches: 0, balance: account.balance ?? '0.00', insertedIds: [], alerts: { replaced: 0, ambiguous: 0, unmatched: 0 } };
     }
 
     const previous = await tx
@@ -68,7 +71,7 @@ export async function importStatement(accountId: string, rows: StatementRow[]): 
     }
 
     const insertBase = Date.now();
-    await tx.insert(bankTransactions).values(
+    const inserted = await tx.insert(bankTransactions).values(
       fresh.map(({ row, externalId }, index) => ({
         accountId,
         externalId,
@@ -81,6 +84,14 @@ export async function importStatement(accountId: string, rows: StatementRow[]): 
         rawData: { ...row },
         createdAt: new Date(insertBase + index),
       }))
+    ).returning({ id: bankTransactions.id });
+
+    // Los avisos del cron que tengan su movimiento real en este fichero se sustituyen ANTES de
+    // recalcular saldos, para que el aviso no cuente dos veces.
+    const alerts = await replaceAlertsWithStatement(
+      tx,
+      accountId,
+      inserted.map((row) => row.id)
     );
 
     const all = await tx
@@ -128,6 +139,8 @@ export async function importStatement(accountId: string, rows: StatementRow[]): 
       duplicates: keyed.length - fresh.length,
       mismatches,
       balance: finalBalance,
+      insertedIds: inserted.map((row) => row.id),
+      alerts,
     };
   });
 }
