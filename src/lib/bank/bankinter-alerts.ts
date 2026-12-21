@@ -1,4 +1,4 @@
-import { and, between, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, between, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   bankAccounts,
@@ -171,6 +171,14 @@ export async function processBankinterAlerts(
       })
       .returning({ id: bankTransactions.id });
 
+    // El saldo del aviso es el saldo final del banco; si no viene, se suma el movimiento al saldo actual.
+    await db
+      .update(bankAccounts)
+      .set({
+        balance: (alert.finalBalance ?? Number(accountRow.balance ?? 0) + signed).toFixed(2),
+      })
+      .where(eq(bankAccounts.id, accountRow.id));
+
     const invoiceId = await findInvoiceFor(companyId, alert.type, alert.amount, date);
     if (invoiceId) {
       await db.insert(reconciliations).values({ transactionId: created.id, invoiceId, matchType: 'auto' });
@@ -205,21 +213,30 @@ async function findAccountByLast4(companyId: string, last4: string) {
   return rows.find((row) => row.iban.replace(/\s/g, '').endsWith(last4)) ?? null;
 }
 
-// Factura emitida si entra dinero, recibida si sale; mismo importe, fecha cercana, sin cobro ni pago previo.
+// Ingreso: factura emitida por ese importe, o abono (factura recibida negativa) por ese importe.
+// Cargo: factura recibida por ese importe. Sólo si hay una única candidata.
 async function findInvoiceFor(companyId: string, type: 'credit' | 'debit', amount: number, date: Date) {
-  const issuedType = type === 'credit' ? 'issued' : 'received';
   const from = new Date(date.getTime() - INVOICE_WINDOW_DAYS * DAY_MS);
   const to = new Date(date.getTime() + INVOICE_WINDOW_DAYS * DAY_MS);
+  const positive = amount.toFixed(2);
+  const negative = (-amount).toFixed(2);
+
+  const match =
+    type === 'credit'
+      ? or(
+          and(eq(invoices.type, 'issued'), eq(invoices.total, positive)),
+          and(eq(invoices.type, 'received'), eq(invoices.total, negative))
+        )
+      : and(eq(invoices.type, 'received'), eq(invoices.total, positive));
 
   const candidates = await db
-    .select({ id: invoices.id, issueDate: invoices.issueDate })
+    .select({ id: invoices.id })
     .from(invoices)
     .leftJoin(reconciliations, eq(reconciliations.invoiceId, invoices.id))
     .where(
       and(
         eq(invoices.companyId, companyId),
-        eq(invoices.type, issuedType),
-        eq(invoices.total, amount.toFixed(2)),
+        match,
         between(invoices.issueDate, from, to),
         ne(invoices.status, 'cancelled'),
         ne(invoices.status, 'paid'),
