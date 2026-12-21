@@ -82,6 +82,50 @@ export function InvoiceForm({ invoice, companyId, onSubmit, onCancel, type, tena
   }, [subtotal, vatRate, irpfRate, setValue]);
 
   const pdfInput = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [readMessage, setReadMessage] = useState<string | null>(null);
+
+  // Al elegir un PDF en una factura nueva, se lee y se rellenan los campos. No guarda nada:
+  // el usuario revisa y corrige antes de pulsar Guardar.
+  const readPdf = async (file: File) => {
+    setReading(true);
+    setReadMessage(null);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const response = await fetch('/api/invoices/extract', { method: 'POST', body });
+      const data = await response.json();
+      if (!response.ok) {
+        setReadMessage(data.error ?? 'No se pudo leer el PDF');
+        return;
+      }
+      const set = (name: keyof InvoiceFormData, value: unknown) => {
+        if (value !== null && value !== undefined && value !== '') setValue(name, value as never);
+      };
+      set('series', data.series);
+      set('invoiceNumber', data.invoiceNumber);
+      set('issueDate', data.issueDate);
+      set('dueDate', data.dueDate);
+      set('concept', data.concept);
+      set('subtotal', data.subtotal);
+      set('taxBase', data.subtotal);
+      set('vatRate', data.vatRate);
+      set('vatAmount', data.vatAmount);
+      set('irpfRate', data.irpfRate);
+      set('irpfAmount', data.irpfAmount);
+      set('total', data.total);
+      if (type === 'issued') set('contactId', data.contactId ?? '');
+      setReadMessage(
+        type === 'issued' && data.receiverNif && !data.contactId
+          ? `Factura leída. El cliente ${data.receiverName ?? data.receiverNif} no existe como inquilino: créalo o selecciónalo.`
+          : 'Factura leída. Revisa los campos antes de guardar.'
+      );
+    } catch {
+      setReadMessage('No se pudo leer el PDF. Rellénalo a mano.');
+    } finally {
+      setReading(false);
+    }
+  };
 
   const onSubmitForm = async (data: InvoiceFormData) => {
     const pdf = pdfInput.current?.files?.[0];
@@ -331,8 +375,15 @@ export function InvoiceForm({ invoice, companyId, onSubmit, onCancel, type, tena
               ref={pdfInput}
               type="file"
               accept="application/pdf"
+              disabled={reading}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file && !invoice) readPdf(file);
+              }}
               className="block w-full text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
             />
+            {reading && <p className="mt-1 text-xs text-indigo-600">Leyendo el PDF…</p>}
+            {readMessage && <p className="mt-1 text-xs text-gray-600">{readMessage}</p>}
             {invoice?.pdfPath && (
               <p className="mt-1 text-xs text-gray-500">Ya tiene un PDF; si subes otro lo reemplazará.</p>
             )}

@@ -83,3 +83,70 @@ export async function extractInvoice(pdf: Buffer, ourCompanyNif: string): Promis
 
   return JSON.parse(text) as ExtractedInvoice;
 }
+
+// Factura emitida por nosotros: nuestro NIF es el emisor y el receptor es el inquilino.
+export interface ExtractedIssuedInvoice extends ExtractedInvoice {
+  receiverName: string | null;
+  receiverNif: string | null;
+  irpfRate: number | null;
+}
+
+const issuedResponseSchema = {
+  type: 'OBJECT',
+  properties: {
+    ...responseSchema.properties,
+    receiverName: { type: 'STRING', nullable: true },
+    receiverNif: { type: 'STRING', nullable: true },
+    irpfRate: { type: 'NUMBER', nullable: true },
+  },
+  required: ['isInvoice'],
+};
+
+function buildIssuedPrompt(ourCompanyNif: string) {
+  return `Eres un asistente contable. Analiza el documento adjunto.
+Nuestra empresa es el EMISOR de la factura (NIF ${ourCompanyNif}). El RECEPTOR es el cliente (inquilino), el NIF distinto al nuestro.
+Si el documento NO es una factura, responde isInvoice=false y deja el resto a null.
+Si es una factura emitida por nosotros, extrae sus datos:
+- receiverName y receiverNif: datos del cliente (receptor), no los nuestros.
+- invoiceNumber y series tal como aparecen en la factura.
+- Fechas en formato YYYY-MM-DD.
+- Importes como número decimal con punto (ejemplo: 1234.56), sin símbolo de moneda.
+- vatRate es el porcentaje de IVA (ejemplo: 21); irpfRate el porcentaje de retención, o null.
+- irpfAmount es la retención como importe positivo, o null si no hay.
+- total es el importe total a pagar.`;
+}
+
+export async function extractIssuedInvoice(pdf: Buffer, ourCompanyNif: string): Promise<ExtractedIssuedInvoice> {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': process.env.GEMINI_API_KEY!,
+    },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: buildIssuedPrompt(ourCompanyNif) },
+            { inline_data: { mime_type: 'application/pdf', data: pdf.toString('base64') } },
+          ],
+        },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: issuedResponseSchema,
+        temperature: 0,
+      },
+    }),
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    throw new Error(`Gemini ${response.status}: ${await response.text()}`);
+  }
+
+  const data = await response.json();
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error('Gemini no devolvió contenido');
+  return JSON.parse(text) as ExtractedIssuedInvoice;
+}
