@@ -28,6 +28,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'El PDF no parece una factura' }, { status: 422 });
     }
 
+    // Una factura emitida tiene como emisor a nuestra empresa. Si el emisor es otro, es recibida.
+    const issuerNif = data.issuerNif?.replace(/[\s-]/g, '').toUpperCase();
+    const ourNif = company.nif.replace(/[\s-]/g, '').toUpperCase();
+    if (issuerNif && issuerNif !== ourNif) {
+      return NextResponse.json(
+        { error: 'Esta factura es recibida (el emisor no es nuestra empresa). Usa el alta de recibidas.' },
+        { status: 422 }
+      );
+    }
+
     // El receptor es el inquilino: se busca por NIF entre los contactos de la empresa.
     let contactId: string | null = null;
     if (data.receiverNif) {
@@ -56,7 +66,16 @@ export async function POST(request: NextRequest) {
       receiverNif: data.receiverNif,
     });
   } catch (error) {
-    console.error('[invoices/extract] Error:', error);
-    return NextResponse.json({ error: 'No se pudo leer el PDF. Rellénalo a mano.' }, { status: 500 });
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[invoices/extract] Error:', message);
+    const overloaded = /\b503\b/.test(message);
+    return NextResponse.json(
+      {
+        error: overloaded
+          ? 'La IA está saturada en este momento. Inténtalo de nuevo o rellénalo a mano.'
+          : `No se pudo leer el PDF: ${message.slice(0, 160)}`,
+      },
+      { status: 500 }
+    );
   }
 }
