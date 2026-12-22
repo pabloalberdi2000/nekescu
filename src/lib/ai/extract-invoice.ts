@@ -89,7 +89,12 @@ export interface ExtractedIssuedInvoice extends ExtractedInvoice {
   receiverName: string | null;
   receiverNif: string | null;
   irpfRate: number | null;
+  operationDate: string | null;
 }
+
+// En emitidas, la fecha de emisión es la fecha de operación cuando el PDF la trae.
+export const issuedDate = (d: { issueDate: string | null; operationDate?: string | null }) =>
+  d.operationDate || d.issueDate;
 
 const issuedResponseSchema = {
   type: 'OBJECT',
@@ -98,6 +103,7 @@ const issuedResponseSchema = {
     receiverName: { type: 'STRING', nullable: true },
     receiverNif: { type: 'STRING', nullable: true },
     irpfRate: { type: 'NUMBER', nullable: true },
+    operationDate: { type: 'STRING', nullable: true },
   },
   required: ['isInvoice'],
 };
@@ -109,6 +115,7 @@ Si el documento NO es una factura, responde isInvoice=false y deja el resto a nu
 Si es una factura emitida por nosotros, extrae sus datos:
 - receiverName y receiverNif: datos del cliente (receptor), no los nuestros.
 - invoiceNumber y series tal como aparecen en la factura.
+- operationDate: la fecha de operación de la factura (YYYY-MM-DD), si aparece como "fecha de operación". Es la que usamos como fecha de emisión; si no aparece, null.
 - Fechas en formato YYYY-MM-DD.
 - Importes como número decimal con punto (ejemplo: 1234.56), sin símbolo de moneda.
 - vatRate es el porcentaje de IVA (ejemplo: 21); irpfRate el porcentaje de retención, o null.

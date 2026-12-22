@@ -8,7 +8,7 @@ import {
   processedEmails,
   reconciliations,
 } from '@/lib/db/schema';
-import { extractIssuedInvoice, ExtractedInvoice, ExtractedIssuedInvoice } from '@/lib/ai/extract-invoice';
+import { extractIssuedInvoice, issuedDate, ExtractedInvoice, ExtractedIssuedInvoice } from '@/lib/ai/extract-invoice';
 import { detectDirection } from '@/lib/expenses/invoice-direction';
 import { downloadAttachment, getPdfAttachments, listCandidateMessageIds } from '@/lib/gmail/expenses';
 import { uploadInvoicePdf } from '@/lib/storage/invoices';
@@ -119,6 +119,47 @@ async function linkToMovement(invoiceId: string, total: number, issueDate: Date,
   return true;
 }
 
+// Compara la factura guardada con los datos extraídos del PDF.
+// Campos: total, fecha de emisión, número, emisor (recibidas) o receptor (emitidas), y que tenga PDF guardado.
+export async function checkSavedInvoice(invoiceId: string, data: ExtractedInvoice | ExtractedIssuedInvoice) {
+  const [row] = await db
+    .select({
+      total: invoices.total,
+      issueDate: invoices.issueDate,
+      invoiceNumber: invoices.invoiceNumber,
+      pdfPath: invoices.pdfPath,
+      contactNif: contacts.nif,
+      type: invoices.type,
+    })
+    .from(invoices)
+    .leftJoin(contacts, eq(contacts.id, invoices.contactId))
+    .where(eq(invoices.id, invoiceId));
+
+  const differences: string[] = [];
+  if (!row) return { ok: false, differences: ['factura no encontrada'] };
+
+  if (Number(row.total).toFixed(2) !== Number(data.total).toFixed(2)) {
+    differences.push(`total ${row.total} vs PDF ${data.total}`);
+  }
+  const pdfDate = row.type === 'issued' ? issuedDate(data as ExtractedIssuedInvoice) : data.issueDate;
+  if (pdfDate && row.issueDate.toISOString().slice(0, 10) !== pdfDate) {
+    differences.push(`fecha ${row.issueDate.toISOString().slice(0, 10)} vs PDF ${pdfDate}`);
+  }
+  if (row.invoiceNumber !== data.invoiceNumber) {
+    differences.push(`número ${row.invoiceNumber} vs PDF ${data.invoiceNumber}`);
+  }
+
+  const counterpartNif = (row.type === 'issued' ? (data as ExtractedIssuedInvoice).receiverNif : data.issuerNif)
+    ?.replace(/[\s-]+/g, '')
+    .toUpperCase();
+  if (counterpartNif && row.contactNif && row.contactNif.replace(/[\s-]+/g, '').toUpperCase() !== counterpartNif) {
+    differences.push(`contacto ${row.contactNif} vs PDF ${counterpartNif}`);
+  }
+  if (!row.pdfPath) differences.push('sin PDF guardado');
+
+  return { ok: differences.length === 0, differences };
+}
+
 // Validación única del cron: una factura ya guardada (mismo tipo, número y serie si la trae)
 // nunca se vuelve a crear ni se vincula de nuevo. Se llama antes de crear cualquier factura.
 export async function findSavedInvoice(
@@ -166,7 +207,7 @@ async function createIssuedInvoice(companyId: string, data: ExtractedIssuedInvoi
       propertyId: tenant?.propertyId ?? null,
       invoiceNumber: data.invoiceNumber,
       series: data.series,
-      issueDate: new Date(data.issueDate!),
+      issueDate: new Date(issuedDate(data)!),
       dueDate: data.dueDate ? new Date(data.dueDate) : null,
       subtotal: money(subtotal),
       taxBase: money(subtotal),
@@ -211,7 +252,10 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
         const pdf = await downloadAttachment(messageId, attachment.attachmentId);
         const data = await extractIssuedInvoice(pdf, ourNif);
 
-        if (!data.isInvoice || !data.invoiceNumber || !data.issueDate || data.total === null) {
+        // Fecha de emisión: en emitidas es la fecha de operación si el PDF la trae.
+        const operation = issuedDate(data);
+
+        if (!data.isInvoice || !data.invoiceNumber || !operation || data.total === null) {
           note = 'PDF sin datos de factura';
           continue;
         }
@@ -222,9 +266,17 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
           continue;
         }
 
-        // Validación única antes de crear: si la factura ya está guardada, no se crea ni se vincula.
-        if (await findSavedInvoice(companyId, direction, data.invoiceNumber!, data.series)) {
-          note = 'factura ya existente';
+        // Validación única antes de crear: si la factura ya está guardada, no se crea ni se vincula,
+        // pero se comprueba que los datos guardados coinciden con el PDF.
+        const saved = await findSavedInvoice(companyId, direction, data.invoiceNumber!, data.series);
+        if (saved) {
+          const check = await checkSavedInvoice(saved.id, data);
+          if (check.ok) {
+            console.log(`[expenses] 200 factura=${direction} numero=${data.invoiceNumber} ya guardada, datos OK correo=${messageId}`);
+          } else {
+            console.log(`[expenses] 409 factura=${direction} numero=${data.invoiceNumber} ya guardada, datos distintos: ${check.differences.join('; ')} correo=${messageId}`);
+          }
+          note = check.ok ? 'factura ya existente, datos OK' : `factura ya existente, revisar: ${check.differences.join('; ')}`;
           continue;
         }
 
@@ -241,7 +293,12 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
         invoiceId ??= result.invoiceId;
         createdIds.push(result.invoiceId!);
         summary.imported++;
-        const linked = await linkToMovement(result.invoiceId!, data.total!, new Date(data.issueDate!), direction);
+        const linked = await linkToMovement(
+          result.invoiceId!,
+          data.total!,
+          new Date(direction === 'issued' ? operation! : data.issueDate!),
+          direction
+        );
         if (linked) summary.linked++;
 
         // Un log 200 por cada factura creada: un correo con 4 facturas deja 4 líneas.

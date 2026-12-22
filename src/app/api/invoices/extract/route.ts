@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       series: data.series,
       invoiceNumber: data.invoiceNumber,
-      issueDate: data.issueDate,
+      issueDate: data.operationDate || data.issueDate,
       dueDate: data.dueDate,
       concept: data.concept,
       subtotal: data.subtotal,
