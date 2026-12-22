@@ -15,12 +15,10 @@ interface InvoiceTableProps {
 
 export function InvoiceTable({ invoices, contactNames = {}, onEdit, onDelete, onView }: InvoiceTableProps) {
   const [page, setPage] = useState(1);
-  // Orden por número de factura, de mayor a menor (el número más alto primero).
-  const invoiceNumberValue = (invoice: Invoice) => {
-    const digits = (invoice.invoiceNumber ?? '').match(/\d+/g);
-    return digits ? parseInt(digits[digits.length - 1], 10) : 0;
-  };
-  const sorted = [...invoices].sort((a, b) => invoiceNumberValue(b) - invoiceNumberValue(a));
+  // Orden por fecha de emisión, de la más reciente a la más antigua.
+  const sorted = [...invoices].sort(
+    (a, b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()
+  );
 
   const formatCurrency = (value: string | number | null) => {
     if (!value) return '0,00 €';
