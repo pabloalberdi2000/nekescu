@@ -48,19 +48,6 @@ async function findOrCreateSupplier(companyId: string, data: ExtractedInvoice) {
 async function createReceivedInvoice(companyId: string, data: ExtractedInvoice, pdf: Buffer) {
   const contactId = await findOrCreateSupplier(companyId, data);
 
-  const [duplicate] = await db
-    .select({ id: invoices.id })
-    .from(invoices)
-    .where(
-      and(
-        eq(invoices.companyId, companyId),
-        eq(invoices.type, 'received'),
-        eq(invoices.invoiceNumber, data.invoiceNumber!),
-        eq(invoices.contactId, contactId)
-      )
-    );
-  if (duplicate) return { invoiceId: null, duplicate: true };
-
   const total = data.total!;
   const vatAmount = data.vatAmount ?? 0;
   const subtotal = data.subtotal ?? total - vatAmount;
@@ -132,6 +119,28 @@ async function linkToMovement(invoiceId: string, total: number, issueDate: Date,
   return true;
 }
 
+// Validación única del cron: una factura ya guardada (mismo tipo, número y serie si la trae)
+// nunca se vuelve a crear ni se vincula de nuevo. Se llama antes de crear cualquier factura.
+export async function findSavedInvoice(
+  companyId: string,
+  type: 'issued' | 'received',
+  invoiceNumber: string,
+  series: string | null | undefined
+) {
+  const [row] = await db
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.companyId, companyId),
+        eq(invoices.type, type),
+        eq(invoices.invoiceNumber, invoiceNumber),
+        ...(series ? [eq(invoices.series, series)] : [])
+      )
+    );
+  return row ?? null;
+}
+
 async function createIssuedInvoice(companyId: string, data: ExtractedIssuedInvoice, pdf: Buffer) {
   const nif = data.receiverNif?.replace(/[\s-]+/g, '').toUpperCase() || null;
   const [tenant] = nif
@@ -141,18 +150,7 @@ async function createIssuedInvoice(companyId: string, data: ExtractedIssuedInvoi
         .where(and(eq(contacts.companyId, companyId), eq(contacts.nif, nif)))
     : [];
 
-  const [duplicate] = await db
-    .select({ id: invoices.id })
-    .from(invoices)
-    .where(
-      and(
-        eq(invoices.companyId, companyId),
-        eq(invoices.type, 'issued'),
-        eq(invoices.invoiceNumber, data.invoiceNumber!),
-        ...(tenant ? [eq(invoices.contactId, tenant.id)] : [])
-      )
-    );
-  if (duplicate) return { invoiceId: null, duplicate: true };
+
 
   const total = data.total!;
   const vatAmount = data.vatAmount ?? 0;
@@ -224,6 +222,12 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
           continue;
         }
 
+        // Validación única antes de crear: si la factura ya está guardada, no se crea ni se vincula.
+        if (await findSavedInvoice(companyId, direction, data.invoiceNumber!, data.series)) {
+          note = 'factura ya existente';
+          continue;
+        }
+
         const result =
           direction === 'issued'
             ? await createIssuedInvoice(companyId, data, pdf)
@@ -237,7 +241,13 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
         invoiceId ??= result.invoiceId;
         createdIds.push(result.invoiceId!);
         summary.imported++;
-        if (await linkToMovement(result.invoiceId!, data.total!, new Date(data.issueDate!), direction)) summary.linked++;
+        const linked = await linkToMovement(result.invoiceId!, data.total!, new Date(data.issueDate!), direction);
+        if (linked) summary.linked++;
+
+        // Un log 200 por cada factura creada: un correo con 4 facturas deja 4 líneas.
+        console.log(
+          `[expenses] 200 factura=${direction === 'issued' ? 'emitida' : 'recibida'} numero=${data.invoiceNumber} total=${data.total} correo=${messageId} vinculada=${linked ? 'si' : 'no'}`
+        );
       }
 
       await db.insert(processedEmails).values({
@@ -247,9 +257,13 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
         note: createdIds.length > 1 ? `facturas creadas: ${createdIds.join(', ')}` : createdIds.length ? null : note ?? 'sin PDF de factura',
       });
       if (!createdIds.length) summary.skipped++;
+
+      if (!createdIds.length) {
+        console.log(`[expenses] sin factura nueva correo=${messageId} nota=${note ?? 'sin PDF de factura'}`);
+      }
     } catch (error) {
       summary.errors++;
-      console.error(`[expenses] Error procesando el correo ${messageId}:`, error);
+      console.error(`[expenses] 500 correo=${messageId} error=${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

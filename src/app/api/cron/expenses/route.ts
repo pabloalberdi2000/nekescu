@@ -26,6 +26,9 @@ export async function GET(request: NextRequest) {
     }
 
     await refreshAccounting(companyId);
+    console.log(
+      `[cron/expenses] 200 resumen revisados=${summary.messagesChecked} importadas=${summary.imported} omitidas=${summary.skipped} vinculadas=${summary.linked} errores=${summary.errors} bankinter=${Array.isArray(bankinter) ? bankinter.length : 'error'}`
+    );
     return NextResponse.json({ ...summary, bankinter });
   } catch (error) {
     console.error('[expenses] Error general:', error);
