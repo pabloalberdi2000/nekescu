@@ -114,7 +114,10 @@ export function InvoiceForm({ invoice, companyId, onSubmit, onCancel, type, tena
       set('irpfRate', data.irpfRate);
       set('irpfAmount', data.irpfAmount);
       set('total', data.total);
-      if (type === 'issued') set('contactId', data.contactId ?? '');
+      if (type === 'issued') {
+        set('contactId', data.contactId ?? '');
+        set('propertyId', data.propertyId ?? '');
+      }
       setReadMessage(
         type === 'issued' && data.receiverNif && !data.contactId
           ? `Factura leída. El cliente ${data.receiverName ?? data.receiverNif} no existe como inquilino: créalo o selecciónalo.`
@@ -188,7 +191,12 @@ export function InvoiceForm({ invoice, companyId, onSubmit, onCancel, type, tena
                 </label>
                 <div className="flex gap-2">
                   <select
-                    {...register('contactId')}
+                    {...register('contactId', {
+                      onChange: (e) => {
+                        const tenant = tenants.find((t) => t.id === e.target.value);
+                        if (tenant?.propertyId) setValue('propertyId', tenant.propertyId);
+                      },
+                    })}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="">Seleccionar inquilino</option>

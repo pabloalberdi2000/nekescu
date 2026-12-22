@@ -60,6 +60,7 @@ export const contacts = pgTable('contacts', {
   iban: text('iban'),
   notes: text('notes'),
   b2brouterContactId: integer('b2brouter_contact_id'),
+  propertyId: uuid('property_id').references(() => properties.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });

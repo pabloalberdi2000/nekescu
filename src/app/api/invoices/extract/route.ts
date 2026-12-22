@@ -40,13 +40,15 @@ export async function POST(request: NextRequest) {
 
     // El receptor es el inquilino: se busca por NIF entre los contactos de la empresa.
     let contactId: string | null = null;
+    let propertyId: string | null = null;
     if (data.receiverNif) {
       const nif = data.receiverNif.replace(/[\s-]/g, '').toUpperCase();
       const [match] = await db
-        .select({ id: contacts.id })
+        .select({ id: contacts.id, propertyId: contacts.propertyId })
         .from(contacts)
         .where(and(eq(contacts.companyId, companyId), eq(contacts.nif, nif)));
       contactId = match?.id ?? null;
+      propertyId = match?.propertyId ?? null;
     }
 
     return NextResponse.json({
@@ -62,6 +64,7 @@ export async function POST(request: NextRequest) {
       irpfAmount: data.irpfAmount,
       total: data.total,
       contactId,
+      propertyId,
       receiverName: data.receiverName,
       receiverNif: data.receiverNif,
     });
