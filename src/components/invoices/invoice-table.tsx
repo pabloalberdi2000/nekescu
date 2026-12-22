@@ -15,6 +15,12 @@ interface InvoiceTableProps {
 
 export function InvoiceTable({ invoices, contactNames = {}, onEdit, onDelete, onView }: InvoiceTableProps) {
   const [page, setPage] = useState(1);
+  // Orden por número de factura, de mayor a menor (el número más alto primero).
+  const invoiceNumberValue = (invoice: Invoice) => {
+    const digits = (invoice.invoiceNumber ?? '').match(/\d+/g);
+    return digits ? parseInt(digits[digits.length - 1], 10) : 0;
+  };
+  const sorted = [...invoices].sort((a, b) => invoiceNumberValue(b) - invoiceNumberValue(a));
 
   const formatCurrency = (value: string | number | null) => {
     if (!value) return '0,00 €';
@@ -95,7 +101,7 @@ export function InvoiceTable({ invoices, contactNames = {}, onEdit, onDelete, on
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
-            {paginate(invoices, page).map((invoice) => (
+            {paginate(sorted, page).map((invoice) => (
               <tr
                 key={invoice.id}
                 className={`hover:bg-gray-50 ${onEdit ? 'cursor-pointer' : ''}`}
@@ -171,7 +177,7 @@ export function InvoiceTable({ invoices, contactNames = {}, onEdit, onDelete, on
           </tbody>
         </table>
       </div>
-      <Pagination page={page} total={invoices.length} onPageChange={setPage} />
+      <Pagination page={page} total={sorted.length} onPageChange={setPage} />
     </div>
   );
 }
