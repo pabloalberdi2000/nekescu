@@ -206,6 +206,7 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
   for (const messageId of pending) {
     try {
       let invoiceId: string | null = null;
+      const createdIds: string[] = [];
       let note: string | null = null;
 
       for (const attachment of await getPdfAttachments(messageId)) {
@@ -232,18 +233,20 @@ export async function processExpenseEmails(days = 3): Promise<ExpenseSummary> {
           continue;
         }
 
-        invoiceId = result.invoiceId;
+        // Un correo puede traer varias facturas: se guardan todas, no sólo la última.
+        invoiceId ??= result.invoiceId;
+        createdIds.push(result.invoiceId!);
         summary.imported++;
-        if (await linkToMovement(invoiceId!, data.total!, new Date(data.issueDate!), direction)) summary.linked++;
+        if (await linkToMovement(result.invoiceId!, data.total!, new Date(data.issueDate!), direction)) summary.linked++;
       }
 
       await db.insert(processedEmails).values({
         messageId,
-        status: invoiceId ? 'imported' : 'skipped',
+        status: createdIds.length ? 'imported' : 'skipped',
         invoiceId,
-        note: invoiceId ? null : note ?? 'sin PDF de factura',
+        note: createdIds.length > 1 ? `facturas creadas: ${createdIds.join(', ')}` : createdIds.length ? null : note ?? 'sin PDF de factura',
       });
-      if (!invoiceId) summary.skipped++;
+      if (!createdIds.length) summary.skipped++;
     } catch (error) {
       summary.errors++;
       console.error(`[expenses] Error procesando el correo ${messageId}:`, error);
