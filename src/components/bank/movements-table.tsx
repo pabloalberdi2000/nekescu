@@ -29,7 +29,11 @@ export interface LinkedInvoice {
   total: string;
 }
 
-export type InvoiceOption = LinkedInvoice & { issueDate: string };
+export type InvoiceOption = LinkedInvoice & {
+  issueDate: string;
+  contactName: string | null;
+  linked: boolean;
+};
 
 type Filter = 'all' | 'unlinked' | 'linked' | 'notRequired';
 
@@ -118,6 +122,8 @@ export function MovementsTable({
     const expectedType = linking.type === 'credit' ? 'issued' : 'received';
     const term = search.trim().toLowerCase();
     return invoices
+      // Sólo facturas sin movimiento vinculado: una factura sólo puede tener un movimiento.
+      .filter((invoice) => !invoice.linked)
       .filter((invoice) => showAllTypes || invoice.type === expectedType)
       .filter((invoice) => {
         if (!term) return true;
@@ -353,6 +359,9 @@ export function MovementsTable({
                     <li key={invoice.id} className="flex items-center justify-between p-4 hover:bg-gray-50">
                       <div>
                         <p className="text-sm font-semibold text-gray-900">{invoiceLabel(invoice)}</p>
+                        <p className="text-sm text-gray-800">
+                          {invoice.type === 'issued' ? 'Receptor' : 'Emisor'}: {invoice.contactName ?? 'Sin asignar'}
+                        </p>
                         <p className="text-xs text-gray-500">
                           {invoice.concept || '-'} · {invoice.type === 'issued' ? 'Emitida' : 'Recibida'} ·{' '}
                           {dateFormat.format(new Date(invoice.issueDate))}

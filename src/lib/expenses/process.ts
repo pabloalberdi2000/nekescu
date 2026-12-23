@@ -79,7 +79,7 @@ async function createReceivedInvoice(companyId: string, data: ExtractedInvoice, 
   return { invoiceId: invoice.id, duplicate: false };
 }
 
-async function linkToMovement(invoiceId: string, total: number, issueDate: Date, direction: 'issued' | 'received' = 'received') {
+export async function linkToMovement(invoiceId: string, total: number, issueDate: Date, direction: 'issued' | 'received' = 'received') {
   const movementType = direction === 'issued' ? 'credit' : 'debit';
   const issue = issueDate.getTime();
   const from = new Date(issue - MATCH_WINDOW_DAYS * DAY_MS);
@@ -182,7 +182,7 @@ export async function findSavedInvoice(
   return row ?? null;
 }
 
-async function createIssuedInvoice(companyId: string, data: ExtractedIssuedInvoice, pdf: Buffer) {
+export async function createIssuedInvoice(companyId: string, data: ExtractedIssuedInvoice, pdf: Buffer) {
   const nif = data.receiverNif?.replace(/[\s-]+/g, '').toUpperCase() || null;
   const [tenant] = nif
     ? await db

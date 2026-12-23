@@ -97,13 +97,20 @@ export default async function MovimientosPage({
       }))
     : [];
 
-  const invoiceOptions: InvoiceOption[] = (
-    await db
-      .select()
-      .from(invoices)
-      .where(eq(invoices.companyId, companyId))
-      .orderBy(desc(invoices.issueDate))
-  ).map((invoice) => ({
+  // Facturas con su receptor (en emitidas, el inquilino; en recibidas, el proveedor) y si ya tienen movimiento.
+  const invoiceRows = await db
+    .select({
+      invoice: invoices,
+      contactName: contacts.name,
+      linkedTransactionId: reconciliations.transactionId,
+    })
+    .from(invoices)
+    .leftJoin(contacts, eq(contacts.id, invoices.contactId))
+    .leftJoin(reconciliations, eq(reconciliations.invoiceId, invoices.id))
+    .where(eq(invoices.companyId, companyId))
+    .orderBy(desc(invoices.issueDate));
+
+  const invoiceOptions: InvoiceOption[] = invoiceRows.map(({ invoice, contactName, linkedTransactionId }) => ({
     id: invoice.id,
     type: invoice.type,
     number: invoice.invoiceNumber,
@@ -111,6 +118,8 @@ export default async function MovimientosPage({
     concept: invoice.concept,
     total: invoice.total ?? '0.00',
     issueDate: invoice.issueDate.toISOString(),
+    contactName: contactName ?? null,
+    linked: Boolean(linkedTransactionId),
   }));
 
   return (
