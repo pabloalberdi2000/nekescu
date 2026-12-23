@@ -50,8 +50,8 @@ export function InvoiceTable({
     tenantName: (invoice.contactId && contactNames[invoice.contactId]) || null,
     concept: invoice.concept || invoice.description || null,
     total: invoice.total ?? '0.00',
-    movementDate: null,
-    movementAmount: null,
+    movementDate: (invoice as Invoice & { movementDate?: string | null }).movementDate ?? null,
+    movementAmount: (invoice as Invoice & { movementAmount?: number | null }).movementAmount ?? null,
     hasPdf: Boolean(invoice.pdfPath),
     invoice,
   }));

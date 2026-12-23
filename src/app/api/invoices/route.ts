@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { invoices } from '@/lib/db/schema';
+import { bankTransactions, invoices, reconciliations } from '@/lib/db/schema';
 import { invoiceSchema } from '@/lib/validations/invoice';
 import { eq, and, desc } from 'drizzle-orm';
 
@@ -17,11 +17,27 @@ export async function GET(request: NextRequest) {
       filters.push(eq(invoices.type, type as 'issued' | 'received'));
     }
 
-    const result = await db
-      .select()
+    // Cada factura con su movimiento vinculado (si lo tiene), igual que en recibidas.
+    const rows = await db
+      .select({
+        invoice: invoices,
+        movementDate: bankTransactions.transactionDate,
+        movementAmount: bankTransactions.amount,
+        movementType: bankTransactions.type,
+      })
       .from(invoices)
+      .leftJoin(reconciliations, eq(reconciliations.invoiceId, invoices.id))
+      .leftJoin(bankTransactions, eq(bankTransactions.id, reconciliations.transactionId))
       .where(and(...filters))
       .orderBy(desc(invoices.issueDate));
+
+    const result = rows.map((row) => ({
+      ...row.invoice,
+      movementDate: row.movementDate ? row.movementDate.toISOString() : null,
+      movementAmount: row.movementAmount
+        ? Number(row.movementAmount) * (row.movementType === 'credit' ? 1 : -1)
+        : null,
+    }));
 
     return NextResponse.json(result);
   } catch (error) {
