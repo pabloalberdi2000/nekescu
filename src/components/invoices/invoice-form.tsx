@@ -182,6 +182,25 @@ export function InvoiceForm({ invoice, companyId, onSubmit, onCancel, type, tena
             </div>
           </div>
 
+          {/* Proveedor (recibidas) */}
+          {type === 'received' && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Proveedor *</label>
+              <select
+                {...register('contactId')}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">Seleccionar proveedor</option>
+                {tenants.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
+                ))}
+              </select>
+              {errors.contactId && <p className="mt-1 text-sm text-red-600">{errors.contactId.message}</p>}
+            </div>
+          )}
+
           {/* Inquilino y Piso (solo para facturas emitidas) */}
           {type === 'issued' && (
             <div className="grid grid-cols-2 gap-4">

@@ -1,12 +1,24 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { bankTransactions, contacts, invoices, reconciliations } from '@/lib/db/schema';
+import { bankTransactions, contacts, invoices, properties, reconciliations } from '@/lib/db/schema';
+import { NewReceivedInvoice } from '@/components/invoices/new-received-invoice';
 import { ReceivedInvoicesTable, ReceivedInvoiceRow } from '@/components/invoices/received-invoices-table';
 
 export const dynamic = 'force-dynamic';
 
 export default async function FacturasRecibidasPage() {
   const companyId = process.env.DEFAULT_COMPANY_ID!;
+
+  const suppliers = await db
+    .select()
+    .from(contacts)
+    .where(and(eq(contacts.companyId, companyId), eq(contacts.type, 'supplier')))
+    .orderBy(asc(contacts.name));
+  const propertyRows = await db
+    .select()
+    .from(properties)
+    .where(eq(properties.companyId, companyId))
+    .orderBy(asc(properties.name));
 
   const rows = await db
     .select({
@@ -52,6 +64,10 @@ export default async function FacturasRecibidasPage() {
       <div>
         <h1 className="text-3xl font-bold text-gray-900">Facturas Recibidas</h1>
         <p className="text-gray-600 mt-2">Facturas de proveedores recibidas por correo</p>
+      </div>
+
+      <div className="flex justify-end">
+        <NewReceivedInvoice companyId={companyId} suppliers={suppliers} properties={propertyRows} />
       </div>
 
       {data.length === 0 ? (
