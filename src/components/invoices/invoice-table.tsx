@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Invoice } from '@/lib/db/schema';
 import { Trash2, Edit, Eye } from 'lucide-react';
 import { Pagination, paginate } from '@/components/ui/pagination';
+import { RowActions } from '@/components/ui/row-actions';
 
 interface InvoiceTableProps {
   invoices: Invoice[];
@@ -38,8 +39,6 @@ export function InvoiceTable({
   const [page, setPage] = useState(1);
   const [tenant, setTenant] = useState('all');
 
-  void onDelete;
-  void onView;
 
   const rows: IssuedInvoiceRow[] = invoices.map((invoice) => ({
     id: invoice.id,
@@ -105,6 +104,7 @@ export function InvoiceTable({
               <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Movimiento</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">PDF</th>
+              <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
@@ -142,6 +142,13 @@ export function InvoiceTable({
                   ) : (
                     '-'
                   )}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-right">
+                  <RowActions
+                    label="Factura emitida"
+                    onEdit={() => onEdit?.(row.invoice)}
+                    onDelete={() => onDelete?.(row.id)}
+                  />
                 </td>
               </tr>
             ))}

@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { Pagination, paginate } from '@/components/ui/pagination';
 import { ReceivedInvoiceModal } from '@/components/invoices/received-invoice-modal';
+import { RowActions } from '@/components/ui/row-actions';
+import { useRouter } from 'next/navigation';
 
 export interface ReceivedInvoiceRow {
   id: string;
@@ -29,6 +31,7 @@ const dateFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC' });
 const supplierKey = (row: ReceivedInvoiceRow) => row.supplierNif ?? row.supplierName ?? '';
 
 export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) {
+  const router = useRouter();
   const [page, setPage] = useState(1);
   const [supplier, setSupplier] = useState('all');
   const [selected, setSelected] = useState<ReceivedInvoiceRow | null>(null);
@@ -38,6 +41,16 @@ export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) 
     .sort((a, b) => a[1].localeCompare(b[1]));
 
   const filtered = supplier === 'all' ? rows : rows.filter((row) => supplierKey(row) === supplier);
+
+  const remove = async (id: string) => {
+    const response = await fetch(`/api/invoices/${id}`, { method: 'DELETE' });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      alert(body.error ?? 'Error al borrar la factura');
+      return;
+    }
+    router.refresh();
+  };
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
@@ -70,6 +83,7 @@ export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) 
               <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Movimiento</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">PDF</th>
+              <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
@@ -106,6 +120,13 @@ export function ReceivedInvoicesTable({ rows }: { rows: ReceivedInvoiceRow[] }) 
                   ) : (
                     '-'
                   )}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-right">
+                  <RowActions
+                    label="Factura recibida"
+                    onEdit={() => setSelected(row)}
+                    onDelete={() => remove(row.id)}
+                  />
                 </td>
               </tr>
             ))}
