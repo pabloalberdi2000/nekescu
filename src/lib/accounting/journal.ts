@@ -110,7 +110,8 @@ export async function generateJournalFrom2026(companyId: string) {
     .from(invoices)
     .leftJoin(contacts, eq(contacts.id, invoices.contactId))
     .leftJoin(properties, eq(properties.id, invoices.propertyId))
-    .where(and(eq(invoices.companyId, companyId), gte(invoices.issueDate, FROM), ne(invoices.status, 'cancelled')));
+    // Sin filtro de fecha: una factura de 2025 cobrada en 2026 debe cerrar su saldo en la 430.
+    .where(and(eq(invoices.companyId, companyId), ne(invoices.status, 'cancelled')));
   const doneInvoices = await existingSourceIds('invoice', invoiceRows.map((r) => r.invoice.id));
   const rules = await loadRules(companyId);
 
