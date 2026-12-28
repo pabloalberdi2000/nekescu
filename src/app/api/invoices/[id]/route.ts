@@ -4,6 +4,7 @@ import { bankTransactions, invoices, reconciliations } from '@/lib/db/schema';
 import { invoiceSchema } from '@/lib/validations/invoice';
 import { eq } from 'drizzle-orm';
 import { deleteInvoicePdf } from '@/lib/storage/invoices';
+import { refreshAccounting } from '@/lib/accounting/journal';
 
 // GET /api/invoices/[id] - Obtener factura por ID
 export async function GET(
@@ -119,6 +120,14 @@ export async function DELETE(
         { error: 'Factura no encontrada' },
         { status: 404 }
       );
+    }
+
+    // Descontabiliza: se regenera el diario sin el asiento de la factura y con los cobros que
+    // hayan quedado sin vincular (que vuelven a contabilizarse como movimiento sin factura).
+    try {
+      await refreshAccounting(deletedInvoice.companyId);
+    } catch (error) {
+      console.error('Factura borrada, pero no se pudo actualizar el diario:', error);
     }
 
     if (deletedInvoice.pdfPath) {

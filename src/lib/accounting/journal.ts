@@ -90,7 +90,19 @@ async function existingSourceIds(source: string, ids: string[]) {
   return new Set(rows.map((row) => row.sourceId));
 }
 
+// Los asientos generados (facturas, movimientos, cuotas) se recalculan desde cero en cada ejecución.
+// Así una factura borrada, una factura que deja de estar vinculada a un cobro o un movimiento que
+// cambia de cuenta no dejan asientos antiguos duplicados. Los asientos manuales no se tocan.
+const GENERATED_SOURCES = ['invoice', 'bank_movement', 'mortgage_installment'];
+
+async function clearGeneratedEntries(companyId: string) {
+  await db
+    .delete(journalEntries)
+    .where(and(eq(journalEntries.companyId, companyId), inArray(journalEntries.source, GENERATED_SOURCES)));
+}
+
 export async function generateJournalFrom2026(companyId: string) {
+  await clearGeneratedEntries(companyId);
   const summary: { invoices: number; movements: number; mortgages?: number } = { invoices: 0, movements: 0 };
 
   const invoiceRows = await db
