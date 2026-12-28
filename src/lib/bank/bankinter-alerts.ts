@@ -17,6 +17,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DUP_WINDOW_DAYS = 3;
 const INVOICE_WINDOW_DAYS = 60;
 
+// Mismo concepto que usa el extracto (ver MORTGAGE_CONCEPT en accounting/journal.ts): así la cuota
+// de hipoteca del aviso se empareja con su fila del cuadro de amortización al generar el diario.
+const MORTGAGE_DESCRIPTION = 'Liquid. cuota ptmo';
+
 interface Part {
   mimeType?: string;
   body?: { data?: string };
@@ -166,7 +170,10 @@ export async function processBankinterAlerts(
         type: alert.type,
         amount: alert.amount.toFixed(2),
         balanceAfter: alert.finalBalance === null ? null : alert.finalBalance.toFixed(2),
-        description: `Aviso Bankinter ${alert.type === 'credit' ? 'ingreso' : 'cargo'}`,
+        description:
+          parsed.category === 'mortgage_installment'
+            ? `${MORTGAGE_DESCRIPTION} - Aviso Bankinter cargo`
+            : `Aviso Bankinter ${alert.type === 'credit' ? 'ingreso' : 'cargo'}`,
         rawData: { source: 'gmail', messageId: id, date: day, mismatch },
       })
       .returning({ id: bankTransactions.id });

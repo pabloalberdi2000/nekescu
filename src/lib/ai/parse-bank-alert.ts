@@ -8,6 +8,7 @@ export interface ParsedBankAlert {
   finalBalance: number | null;
   movementDate: string | null;
   description: string | null;
+  category: 'mortgage_installment' | 'other' | null;
 }
 
 const responseSchema = {
@@ -20,6 +21,7 @@ const responseSchema = {
     finalBalance: { type: 'NUMBER', nullable: true },
     movementDate: { type: 'STRING', nullable: true },
     description: { type: 'STRING', nullable: true },
+    category: { type: 'STRING', nullable: true, enum: ['mortgage_installment', 'other'] },
   },
   required: ['isBankMovement'],
 };
@@ -33,6 +35,7 @@ Si describe un movimiento:
 - finalBalance: saldo final resultante, si aparece.
 - movementDate: fecha del movimiento en YYYY-MM-DD, si aparece.
 - description: concepto o contraparte del movimiento, si aparece.
+- category: "mortgage_installment" si el movimiento es el pago de una cuota de préstamo o hipoteca (por ejemplo "Liquid. cuota ptmo", "cuota préstamo", "recibo hipoteca", "cuota hipotecaria"); "other" en cualquier otro caso.
 No inventes datos: si un campo no aparece en el texto, usa null.
 
 Correo:
