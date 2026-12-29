@@ -93,7 +93,52 @@ async function existingSourceIds(source: string, ids: string[]) {
 // Los asientos generados (facturas, movimientos, cuotas) se recalculan desde cero en cada ejecución.
 // Así una factura borrada, una factura que deja de estar vinculada a un cobro o un movimiento que
 // cambia de cuenta no dejan asientos antiguos duplicados. Los asientos manuales no se tocan.
-const GENERATED_SOURCES = ['invoice', 'bank_movement', 'mortgage_installment'];
+const GENERATED_SOURCES = ['invoice', 'bank_movement', 'mortgage_installment', 'amortization'];
+
+// Amortización anual de la construcción de cada vivienda (inversión inmobiliaria: 682 contra 282).
+// El terreno no se amortiza. Se prorratea por días desde la fecha de compra.
+export const AMORTIZATION_YEAR = 2026;
+export const BUILDING_RATE = 0.03;
+const BUILDINGS: Array<{ match: RegExp; code: string; name: string }> = [
+  { match: /guias/i, code: '2210001', name: 'Construcciones - Av. Nuestra Señora de las Guías' },
+  { match: /calerito/i, code: '2210002', name: 'Construcciones - Calerito' },
+];
+
+async function generateAmortization(companyId: string) {
+  const yearStart = Date.UTC(AMORTIZATION_YEAR, 0, 1);
+  const yearEnd = Date.UTC(AMORTIZATION_YEAR, 11, 31);
+  const yearDays = (yearEnd - yearStart) / DAY_MS + 1;
+  const rows = await db.select().from(properties).where(eq(properties.companyId, companyId));
+
+  for (const property of rows) {
+    const building = BUILDINGS.find((b) => b.match.test(property.name));
+    if (!building || !property.purchaseDate) continue;
+
+    const lines = await db
+      .select({ debit: journalLines.debit, credit: journalLines.credit })
+      .from(journalLines)
+      .where(eq(journalLines.accountCode, building.code));
+    const cost = lines.reduce((total, line) => total + Number(line.debit) - Number(line.credit), 0);
+
+    const purchase = property.purchaseDate;
+    const purchaseDay = Date.UTC(purchase.getUTCFullYear(), purchase.getUTCMonth(), purchase.getUTCDate());
+    const daysOwned = Math.round((yearEnd - Math.max(purchaseDay, yearStart)) / DAY_MS) + 1;
+    if (daysOwned <= 0 || cost <= 0) continue;
+
+    const amount = cents(cost * BUILDING_RATE * (daysOwned / yearDays));
+    await insertEntry(
+      companyId,
+      new Date(yearEnd),
+      `Amortización ${AMORTIZATION_YEAR} - ${property.name} (${BUILDING_RATE * 100}% s/ ${cost.toFixed(2)} €, ${daysOwned} días)`,
+      'amortization',
+      property.id,
+      [
+        { account: { code: '682', name: 'Amortización de inversiones inmobiliarias' }, debit: amount, credit: 0 },
+        { account: { code: '282', name: 'Amortización acumulada inversiones inmobiliarias' }, debit: 0, credit: amount },
+      ]
+    );
+  }
+}
 
 async function clearGeneratedEntries(companyId: string) {
   await db
@@ -138,6 +183,8 @@ export async function generateJournalFrom2026(companyId: string) {
     await insertEntry(companyId, invoice.issueDate, description, 'invoice', invoice.id, lines);
     summary.invoices++;
   }
+
+  await generateAmortization(companyId);
 
   const accountIds = (
     await db.select({ id: bankAccounts.id }).from(bankAccounts).where(eq(bankAccounts.companyId, companyId))

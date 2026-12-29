@@ -4,8 +4,10 @@ import { db } from '@/lib/db';
 import { properties, invoices, bankAccounts } from '@/lib/db/schema';
 import { eq, count, and, asc } from 'drizzle-orm';
 import { Building2, FileText, Euro, TrendingUp } from 'lucide-react';
+import { getRatios } from '@/lib/accounting/ratios';
 
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+const pct = (value: number | null) => (value === null ? '—' : `${value.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %`);
 
 export default async function DashboardPage() {
   const supabase = await createServerClient();
@@ -46,6 +48,9 @@ export default async function DashboardPage() {
 
   const accounts = await db.select().from(bankAccounts).orderBy(asc(bankAccounts.name));
   const totalBalance = accounts.reduce((sum, account) => sum + Number(account.balance ?? 0), 0);
+
+  const year = new Date().getFullYear();
+  const ratios = companyId ? await getRatios(companyId, year) : null;
 
   return (
     <div className="space-y-8">
@@ -129,6 +134,73 @@ export default async function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Ratios financieros */}
+      {ratios && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-lg space-y-6">
+          <div>
+            <h3 className="text-xl font-bold text-gray-900">Ratios financieros {ratios.year}</h3>
+            <p className="text-sm text-gray-600 mt-1">
+              Sociedad: EBITDA, EBIT y resultado antes de impuestos. ROI por vivienda = resultado neto / precio de compra.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            {[
+              { label: 'Ingresos', value: ratios.income },
+              { label: 'EBITDA', value: ratios.ebitda },
+              { label: 'Amortización', value: ratios.amortization },
+              { label: 'EBIT', value: ratios.ebit },
+              { label: 'Resultado antes de impuestos', value: ratios.resultBeforeTax },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl border border-gray-200 p-4">
+                <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide">{item.label}</p>
+                <p className="text-xl font-bold text-gray-900 mt-2">{eur.format(item.value)}</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-gray-500">
+            Intereses financieros: {eur.format(ratios.interest)} (incluye préstamos particulares). Gastos sin vivienda repartidos: {eur.format(ratios.sharedExpenses)}.
+          </p>
+
+          {ratios.properties.length === 0 ? (
+            <p className="text-gray-600">No hay viviendas registradas.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead>
+                  <tr className="text-left text-gray-600 border-b">
+                    <th className="py-2 pr-4">Vivienda</th>
+                    <th className="py-2 pr-4 text-right">Alquileres</th>
+                    <th className="py-2 pr-4 text-right">Gastos propios</th>
+                    <th className="py-2 pr-4 text-right">Intereses hip.</th>
+                    <th className="py-2 pr-4 text-right">Amortización</th>
+                    <th className="py-2 pr-4 text-right">Gastos reparto</th>
+                    <th className="py-2 pr-4 text-right">Resultado neto</th>
+                    <th className="py-2 pr-4 text-right">Precio compra</th>
+                    <th className="py-2 text-right">ROI</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ratios.properties.map((p) => (
+                    <tr key={p.id} className="border-b last:border-0">
+                      <td className="py-2 pr-4 font-medium text-gray-900">{p.name}</td>
+                      <td className="py-2 pr-4 text-right">{eur.format(p.rent)}</td>
+                      <td className="py-2 pr-4 text-right">{eur.format(p.ownExpenses)}</td>
+                      <td className="py-2 pr-4 text-right">{eur.format(p.mortgageInterest)}</td>
+                      <td className="py-2 pr-4 text-right">{eur.format(p.amortization)}</td>
+                      <td className="py-2 pr-4 text-right">{eur.format(p.sharedExpenses)}</td>
+                      <td className="py-2 pr-4 text-right font-semibold">{eur.format(p.netResult)}</td>
+                      <td className="py-2 pr-4 text-right">{eur.format(p.base)}</td>
+                      <td className="py-2 text-right font-semibold">{pct(p.roi)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Saldos de cuentas */}
       <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-lg">
