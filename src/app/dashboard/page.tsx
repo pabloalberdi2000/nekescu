@@ -173,11 +173,8 @@ export default async function DashboardPage() {
                     <th className="py-2 pr-4">Vivienda</th>
                     <th className="py-2 pr-4 text-right">Alquileres</th>
                     <th className="py-2 pr-4 text-right">Gastos propios</th>
-                    <th className="py-2 pr-4 text-right">Intereses hip.</th>
-                    <th className="py-2 pr-4 text-right">Amortización</th>
-                    <th className="py-2 pr-4 text-right">Gastos reparto</th>
-                    <th className="py-2 pr-4 text-right">Resultado neto</th>
-                    <th className="py-2 pr-4 text-right">Precio compra</th>
+                    <th className="py-2 pr-4 text-right">Cuotas hipoteca</th>
+                    <th className="py-2 pr-4 text-right">Base (precio − hipoteca)</th>
                     <th className="py-2 text-right">ROI</th>
                   </tr>
                 </thead>
@@ -187,10 +184,7 @@ export default async function DashboardPage() {
                       <td className="py-2 pr-4 font-medium text-gray-900">{p.name}</td>
                       <td className="py-2 pr-4 text-right">{eur.format(p.rent)}</td>
                       <td className="py-2 pr-4 text-right">{eur.format(p.ownExpenses)}</td>
-                      <td className="py-2 pr-4 text-right">{eur.format(p.mortgageInterest)}</td>
-                      <td className="py-2 pr-4 text-right">{eur.format(p.amortization)}</td>
-                      <td className="py-2 pr-4 text-right">{eur.format(p.sharedExpenses)}</td>
-                      <td className="py-2 pr-4 text-right font-semibold">{eur.format(p.netResult)}</td>
+                      <td className="py-2 pr-4 text-right">{eur.format(p.mortgageCuotas)}</td>
                       <td className="py-2 pr-4 text-right">{eur.format(p.base)}</td>
                       <td className="py-2 text-right font-semibold">{pct(p.roi)}</td>
                     </tr>

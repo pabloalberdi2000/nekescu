@@ -25,6 +25,8 @@ export interface PropertyRatio {
   amortization: number;
   sharedExpenses: number;
   netResult: number;
+  mortgageCuotas: number;
+  mortgageTotal: number;
   base: number;
   roi: number | null;
 }
@@ -158,11 +160,11 @@ export async function getRatios(companyId: string, year: number): Promise<Compan
     const amort = amortizationByProperty.get(property.id) ?? 0;
     // Resultado de explotación de la vivienda: amortización incluida (es un gasto del año).
     const netResult = rent - ownExpenses - mortgageInterest - amort - sharePerProperty;
-    // ROI = (ingresos − gastos − cuotas de la hipoteca en el año) / (precio de compra − hipoteca total) × 100.
-    // Sin amortización: es una cuota contable, no sale de caja.
+    // ROI = (ingresos − gastos propios − cuotas de la hipoteca en el año) / (precio de compra − hipoteca total) × 100.
+    // Sin gastos generales (se reparten a partes iguales y no son de la vivienda) ni amortización (no sale de caja).
     const mortgageCuotasYear = mortgageCuotas.get(property.id) ?? 0;
     const mortgageTotal = mortgageCapital.get(property.id) ?? 0;
-    const cashIncome = rent - ownExpenses - sharePerProperty - mortgageCuotasYear;
+    const cashIncome = rent - ownExpenses - mortgageCuotasYear;
     const base = Number(property.purchasePrice ?? 0) - mortgageTotal;
     return {
       id: property.id,
@@ -173,6 +175,8 @@ export async function getRatios(companyId: string, year: number): Promise<Compan
       amortization: round(amort),
       sharedExpenses: round(sharePerProperty),
       netResult: round(netResult),
+      mortgageCuotas: round(mortgageCuotasYear),
+      mortgageTotal: round(mortgageTotal),
       base: round(base),
       roi: base > 0 ? round((cashIncome / base) * 100) : null,
     };
