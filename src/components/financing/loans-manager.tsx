@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useRef, useState } from 'react';
+import { lenderKey } from '@/lib/loans/lender-key';
 import { useRouter } from 'next/navigation';
 import { Upload } from 'lucide-react';
 
@@ -28,6 +29,7 @@ export interface InterestCandidate {
   id: string;
   date: string;
   amount: number;
+  remaining: number;
   description: string;
 }
 
@@ -65,15 +67,6 @@ const buttonPrimary =
 const buttonLink = 'text-sm text-indigo-700 hover:underline';
 const buttonDanger = 'text-sm text-red-600 hover:underline';
 
-// Clave de agrupación: mismo prestamista aunque cambien mayúsculas, tildes o espacios.
-const lenderKey = (lender: string | null) =>
-  (lender ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-
 function groupLoansByLender(loans: LoanRow[]) {
   const map = new Map<string, { key: string; label: string; loans: LoanRow[] }>();
   for (const loan of loans) {
@@ -89,15 +82,16 @@ export function LoansManager({
   loans,
   currentYear,
   candidates,
-  loanOptions,
 }: {
   loans: LoanRow[];
   currentYear: number;
   candidates: InterestCandidate[];
-  loanOptions: { id: string; name: string }[];
 }) {
   const router = useRouter();
-  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [chosen, setChosen] = useState<Record<string, { lender: string; year: string; amount: string }>>({});
+  const lenderOptions = [...new Map(loans.map((l) => [lenderKey(l.lender), l.lender ?? 'Entidad no indicada'])).entries()]
+    .filter(([key]) => key !== '')
+    .map(([key, label]) => ({ key, label }));
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   // Una sola petición de escritura a la vez: un doble clic no repite la operación.
   const inFlight = useRef(false);
@@ -183,19 +177,29 @@ export function LoansManager({
   };
 
   const handleAssignInterest = (candidate: InterestCandidate) => {
-    const loanId = chosen[candidate.id];
-    if (!loanId) return alert('Elige el préstamo al que corresponde');
+    const pick = chosen[candidate.id] ?? { lender: '', year: '', amount: '' };
+    if (!pick.lender) return alert('Elige el prestamista al que corresponde');
+    const interestYear = Number(pick.year) || Number(candidate.date.slice(0, 4));
+    const amount = pick.amount === '' ? candidate.remaining : Number(pick.amount);
+    if (!(amount > 0)) return alert('El importe debe ser mayor que 0');
     return runOnce(async () => {
       const ok = await send(
-        `/api/loans/${loanId}/interest-payments`,
+        `/api/loans/interest-payments`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ transactionId: candidate.id }),
+          body: JSON.stringify({ transactionId: candidate.id, lender: pick.lender, interestYear, amount }),
         },
         'Error al asignar el pago'
       );
-      if (ok) router.refresh();
+      if (ok) {
+        setChosen((prev) => {
+          const next = { ...prev };
+          delete next[candidate.id];
+          return next;
+        });
+        router.refresh();
+      }
     });
   };
 
@@ -240,21 +244,46 @@ export function LoansManager({
             {candidates.map((c) => (
               <li key={c.id} className="py-2 flex flex-wrap items-center justify-between gap-3">
                 <span>
-                  {c.date} · <strong>{eur.format(c.amount)}</strong> · <span className="text-gray-600">{c.description}</span>
+                  {c.date} · <strong>{eur.format(c.amount)}</strong>
+                  {c.remaining < c.amount && <> (quedan {eur.format(c.remaining)})</>} ·{' '}
+                  <span className="text-gray-600">{c.description}</span>
                 </span>
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-2">
                   <select
-                    value={chosen[c.id] ?? ''}
-                    onChange={(event) => setChosen({ ...chosen, [c.id]: event.target.value })}
+                    value={chosen[c.id]?.lender ?? ''}
+                    onChange={(event) =>
+                      setChosen({ ...chosen, [c.id]: { year: chosen[c.id]?.year ?? '', amount: chosen[c.id]?.amount ?? '', lender: event.target.value } })
+                    }
                     className={inputClass}
                   >
-                    <option value="">Elegir préstamo…</option>
-                    {loanOptions.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.name}
+                    <option value="">Prestamista…</option>
+                    {lenderOptions.map((option) => (
+                      <option key={option.key} value={option.key}>
+                        {option.label}
                       </option>
                     ))}
                   </select>
+                  <input
+                    type="number"
+                    placeholder={String(Number(c.date.slice(0, 4)))}
+                    value={chosen[c.id]?.year ?? ''}
+                    onChange={(event) =>
+                      setChosen({ ...chosen, [c.id]: { lender: chosen[c.id]?.lender ?? '', amount: chosen[c.id]?.amount ?? '', year: event.target.value } })
+                    }
+                    className={`${inputClass} w-24`}
+                    title="Año de los intereses"
+                  />
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder={String(c.remaining)}
+                    value={chosen[c.id]?.amount ?? ''}
+                    onChange={(event) =>
+                      setChosen({ ...chosen, [c.id]: { lender: chosen[c.id]?.lender ?? '', year: chosen[c.id]?.year ?? '', amount: event.target.value } })
+                    }
+                    className={`${inputClass} w-28`}
+                    title="Importe a repartir (vacío = todo lo que quede)"
+                  />
                   <button onClick={() => handleAssignInterest(c)} disabled={busy} className={buttonPrimary}>
                     Asignar
                   </button>

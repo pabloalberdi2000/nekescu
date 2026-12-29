@@ -331,9 +331,10 @@ export const loanInstallments = pgTable('loan_installments', {
 export const loanInterestPayments = pgTable('loan_interest_payments', {
   id: uuid('id').defaultRandom().primaryKey(),
   loanId: uuid('loan_id').references(() => loans.id, { onDelete: 'cascade' }).notNull(),
-  bankTransactionId: uuid('bank_transaction_id').references(() => bankTransactions.id, { onDelete: 'cascade' }).notNull().unique(),
+  bankTransactionId: uuid('bank_transaction_id').references(() => bankTransactions.id, { onDelete: 'cascade' }).notNull(),
   paymentDate: date('payment_date', { mode: 'string' }).notNull(),
   amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  interestYear: integer('interest_year'),
   createdAt: timestamp('created_at').defaultNow(),
 });
 

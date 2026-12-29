@@ -29,8 +29,7 @@ export default async function FinanciacionesPage({ searchParams }: { searchParam
   let propertyRows: PropertyOption[] = [];
   let loanData: LoanRow[] = [];
   let candidates: InterestCandidate[] = [];
-  let loanOptions: { id: string; name: string }[] = [];
-
+  
   if (activeTab === 'hipotecas') {
     const rows = await db
       .select({ mortgage: mortgages, propertyName: properties.name })
@@ -67,24 +66,28 @@ export default async function FinanciacionesPage({ searchParams }: { searchParam
       ? await db.select().from(loanInterestPayments).where(inArray(loanInterestPayments.loanId, ids))
       : [];
 
-    // Cargos bancarios de intereses (desde 2025) que todavía no están asignados a ningún préstamo.
-    const assignedIds = new Set(allPayments.map((p) => p.bankTransactionId));
+    // Importe ya repartido entre préstamos por movimiento bancario.
+    const assignedByTx = new Map<string, number>();
+    for (const p of allPayments) {
+      assignedByTx.set(p.bankTransactionId, round((assignedByTx.get(p.bankTransactionId) ?? 0) + Number(p.amount)));
+    }
+    // Cargos bancarios de intereses (desde 2025) con importe pendiente de asignar.
     const movements = await db
       .select()
       .from(bankTransactions)
       .where(eq(bankTransactions.type, 'debit'))
       .orderBy(asc(bankTransactions.transactionDate));
     candidates = movements
-      .filter((m) => !assignedIds.has(m.id))
-      .filter((m) => m.transactionDate >= new Date('2025-01-01T00:00:00Z'))
-      .filter((m) => INTEREST_CONCEPT.test(m.description ?? '') || INTEREST_CONCEPT.test(m.notes ?? ''))
-      .map((m) => ({
+      .map((m) => ({ m, remaining: round(Number(m.amount) - (assignedByTx.get(m.id) ?? 0)) }))
+      .filter(({ m, remaining }) => remaining > 0.005 && m.transactionDate >= new Date('2025-01-01T00:00:00Z'))
+      .filter(({ m }) => INTEREST_CONCEPT.test(m.description ?? '') || INTEREST_CONCEPT.test(m.notes ?? ''))
+      .map(({ m, remaining }) => ({
         id: m.id,
         date: m.transactionDate.toISOString().slice(0, 10),
         amount: Number(m.amount),
+        remaining,
         description: m.description ?? '',
       }));
-    loanOptions = loanRows.map((l) => ({ id: l.id, name: l.name }));
 
     loanData = loanRows.map((loan) => {
       const principal = Number(loan.principal);
@@ -97,7 +100,7 @@ export default async function FinanciacionesPage({ searchParams }: { searchParam
       const accrued = accrueByYear(principal, Number(loan.annualRate), loan.startDate, applied, yearEnd);
       const paidByYear = new Map<number, number>();
       for (const p of allPayments.filter((x) => x.loanId === loan.id)) {
-        const year = Number(p.paymentDate.slice(0, 4));
+        const year = p.interestYear ?? Number(p.paymentDate.slice(0, 4));
         paidByYear.set(year, round((paidByYear.get(year) ?? 0) + Number(p.amount)));
       }
       const years = accrued.map((y) => ({ ...y, paid: paidByYear.get(y.year) ?? 0 }));
@@ -168,7 +171,7 @@ export default async function FinanciacionesPage({ searchParams }: { searchParam
       {activeTab === 'hipotecas' ? (
         <MortgagesManager mortgages={mortgageData} properties={propertyRows} />
       ) : (
-        <LoansManager loans={loanData} currentYear={currentYear} candidates={candidates} loanOptions={loanOptions} />
+        <LoansManager loans={loanData} currentYear={currentYear} candidates={candidates} />
       )}
     </div>
   );
