@@ -286,6 +286,47 @@ export const mortgageInstallments = pgTable('mortgage_installments', {
   paid: boolean('paid').notNull().default(false),
 });
 
+// ============ PRÉSTAMOS PERSONALES (financiaciones) ============
+export const loans = pgTable('loans', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  companyId: uuid('company_id').references(() => companies.id).notNull(),
+  name: text('name').notNull(),
+  lender: text('lender'),
+  contractNumber: text('contract_number'),
+  principal: numeric('principal', { precision: 14, scale: 2 }).notNull(),
+  annualRate: numeric('annual_rate', { precision: 8, scale: 4 }).notNull(),
+  rateType: text('rate_type').notNull().default('unknown'),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  termMonths: integer('term_months').notNull(),
+  paymentDay: integer('payment_day'),
+  installmentAmount: numeric('installment_amount', { precision: 14, scale: 2 }),
+  contractSchedule: jsonb('contract_schedule'),
+  fileName: text('file_name'),
+  storagePath: text('storage_path'),
+  contentType: text('content_type'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+export const loanPrepayments = pgTable('loan_prepayments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  loanId: uuid('loan_id').references(() => loans.id, { onDelete: 'cascade' }).notNull(),
+  prepaymentDate: date('prepayment_date', { mode: 'string' }).notNull(),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  mode: text('mode').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+export const loanInstallments = pgTable('loan_installments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  loanId: uuid('loan_id').references(() => loans.id, { onDelete: 'cascade' }).notNull(),
+  installmentDate: date('installment_date', { mode: 'string' }).notNull(),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  principal: numeric('principal', { precision: 14, scale: 2 }).notNull(),
+  interest: numeric('interest', { precision: 14, scale: 2 }).notNull(),
+  pendingPrincipal: numeric('pending_principal', { precision: 14, scale: 2 }).notNull(),
+  source: text('source').notNull().default('calculated'),
+});
+
 // ============ REGLAS CONTABLES ============
 export const accountingRules = pgTable('accounting_rules', {
   id: uuid('id').defaultRandom().primaryKey(),

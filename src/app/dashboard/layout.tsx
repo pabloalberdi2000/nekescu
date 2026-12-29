@@ -91,11 +91,11 @@ export default async function DashboardLayout({
           </Link>
 
           <Link
-            href="/dashboard/hipotecas"
+            href="/dashboard/financiaciones"
             className="flex items-center gap-3 px-4 py-3 text-gray-700 rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all duration-200"
           >
             <FileText size={20} />
-            <span className="font-medium">Hipotecas</span>
+            <span className="font-medium">Financiaciones</span>
           </Link>
 
           <div className="pt-4">
