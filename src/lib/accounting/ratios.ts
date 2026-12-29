@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, lte, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, lte, ne } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   invoices,
@@ -124,13 +124,46 @@ export async function getRatios(companyId: string, year: number): Promise<Compan
     }
   }
 
+  // Hipoteca por vivienda: capital inicial (principal + pendiente tras la 1ª cuota) y cuotas del año.
+  const mortgageCapital = new Map<string, number>();
+  const mortgageCuotas = new Map<string, number>();
+  const mortgageRows = await db
+    .select({
+      propertyId: mortgages.propertyId,
+      installmentDate: mortgageInstallments.installmentDate,
+      amount: mortgageInstallments.amount,
+      principal: mortgageInstallments.principal,
+      pendingPrincipal: mortgageInstallments.pendingPrincipal,
+    })
+    .from(mortgageInstallments)
+    .innerJoin(mortgages, eq(mortgages.id, mortgageInstallments.mortgageId))
+    .where(eq(mortgages.companyId, companyId))
+    .orderBy(asc(mortgageInstallments.installmentDate));
+  const firstSeen = new Set<string>();
+  for (const row of mortgageRows) {
+    if (!row.propertyId) continue;
+    if (!firstSeen.has(row.propertyId)) {
+      firstSeen.add(row.propertyId);
+      mortgageCapital.set(row.propertyId, Number(row.principal) + Number(row.pendingPrincipal));
+    }
+    if (row.installmentDate >= yearFrom && row.installmentDate <= yearTo) {
+      mortgageCuotas.set(row.propertyId, (mortgageCuotas.get(row.propertyId) ?? 0) + Number(row.amount));
+    }
+  }
+
   const propertyRatios: PropertyRatio[] = props.map((property) => {
     const rent = rentByProperty.get(property.id) ?? 0;
     const ownExpenses = ownExpensesByProperty.get(property.id) ?? 0;
     const mortgageInterest = interestByProperty.get(property.id) ?? 0;
     const amort = amortizationByProperty.get(property.id) ?? 0;
+    // Resultado de explotación de la vivienda: amortización incluida (es un gasto del año).
     const netResult = rent - ownExpenses - mortgageInterest - amort - sharePerProperty;
-    const base = Number(property.purchasePrice ?? 0);
+    // ROI = (ingresos − gastos − cuotas de la hipoteca en el año) / (precio de compra − hipoteca total) × 100.
+    // Sin amortización: es una cuota contable, no sale de caja.
+    const mortgageCuotasYear = mortgageCuotas.get(property.id) ?? 0;
+    const mortgageTotal = mortgageCapital.get(property.id) ?? 0;
+    const cashIncome = rent - ownExpenses - sharePerProperty - mortgageCuotasYear;
+    const base = Number(property.purchasePrice ?? 0) - mortgageTotal;
     return {
       id: property.id,
       name: property.name,
@@ -141,7 +174,7 @@ export async function getRatios(companyId: string, year: number): Promise<Compan
       sharedExpenses: round(sharePerProperty),
       netResult: round(netResult),
       base: round(base),
-      roi: base > 0 ? round((netResult / base) * 100) : null,
+      roi: base > 0 ? round((cashIncome / base) * 100) : null,
     };
   });
 
