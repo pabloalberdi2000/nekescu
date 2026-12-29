@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Trash2, Upload } from 'lucide-react';
 
@@ -71,37 +71,80 @@ export function LoansManager({
 }) {
   const router = useRouter();
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  // Una sola petición de escritura a la vez: un doble clic no repite la operación.
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
-  const handleUpload = async (event: FormEvent<HTMLFormElement>) => {
+  const handleRename = (loan: LoanRow) => {
+    if (!editing) return;
+    const name = editing.name.trim();
+    if (!name) {
+      alert('El nombre no puede estar vacío');
+      return;
+    }
+    return runOnce(async () => {
+      const response = await fetch(`/api/loans/${loan.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        alert(error.error ?? 'Error al cambiar el nombre');
+        return;
+      }
+      setEditing(null);
+      router.refresh();
+    });
+  };
+
+  const runOnce = async (task: () => Promise<void>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await task();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const handleUpload = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const body = new FormData(form);
-    const response = await fetch('/api/loans', { method: 'POST', body });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      alert(error.error ?? 'Error al guardar el préstamo');
-      return;
-    }
-    form.reset();
-    router.refresh();
+    return runOnce(async () => {
+      const response = await fetch('/api/loans', { method: 'POST', body });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        alert(error.error ?? 'Error al guardar el préstamo');
+        return;
+      }
+      form.reset();
+      router.refresh();
+    });
   };
 
-  const handlePrepayment = async (event: FormEvent<HTMLFormElement>, loan: LoanRow) => {
+  const handlePrepayment = (event: FormEvent<HTMLFormElement>, loan: LoanRow) => {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    const response = await fetch(`/api/loans/${loan.id}/prepayments`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date: data.get('date'), amount: data.get('amount') }),
+    return runOnce(async () => {
+      const response = await fetch(`/api/loans/${loan.id}/prepayments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: data.get('date'), amount: data.get('amount') }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        alert(error.error ?? 'Error al registrar la amortización');
+        return;
+      }
+      form.reset();
+      router.refresh();
     });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      alert(error.error ?? 'Error al registrar la amortización');
-      return;
-    }
-    form.reset();
-    router.refresh();
   };
 
   const handleDeletePrepayment = async (loan: LoanRow, prepayment: LoanPrepaymentRow) => {
@@ -114,23 +157,25 @@ export function LoansManager({
     router.refresh();
   };
 
-  const handleAssignInterest = async (candidate: InterestCandidate) => {
+  const handleAssignInterest = (candidate: InterestCandidate) => {
     const loanId = chosen[candidate.id];
     if (!loanId) {
       alert('Elige el préstamo al que corresponde');
       return;
     }
-    const response = await fetch(`/api/loans/${loanId}/interest-payments`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transactionId: candidate.id }),
+    return runOnce(async () => {
+      const response = await fetch(`/api/loans/${loanId}/interest-payments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transactionId: candidate.id }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        alert(error.error ?? 'Error al asignar el pago');
+        return;
+      }
+      router.refresh();
     });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      alert(error.error ?? 'Error al asignar el pago');
-      return;
-    }
-    router.refresh();
   };
 
   const handleRemoveInterest = async (loan: LoanRow, payment: LoanInterestPaymentRow) => {
@@ -172,9 +217,13 @@ export function LoansManager({
           <p className="text-xs text-gray-500 mt-2">Se leen capital, tipo, fecha y plazo del contrato.</p>
         </div>
         <div className="md:col-span-2 flex justify-end">
-          <button type="submit" className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
+          <button
+            type="submit"
+            disabled={busy}
+            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
             <Upload className="w-4 h-4" />
-            Subir contrato
+            {busy ? 'Procesando…' : 'Subir contrato'}
           </button>
         </div>
       </form>
@@ -206,7 +255,8 @@ export function LoansManager({
                   </select>
                   <button
                     onClick={() => handleAssignInterest(c)}
-                    className="px-3 py-2 text-sm bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                    disabled={busy}
+                    className="px-3 py-2 text-sm bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Asignar
                   </button>
@@ -230,14 +280,41 @@ export function LoansManager({
               <div key={loan.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                 <div className="p-6 flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="text-lg font-semibold text-gray-900">
-                      {loan.name}
-                      {loan.paidOff && (
-                        <span className="ml-3 align-middle text-xs font-medium px-2 py-1 rounded-full bg-green-100 text-green-800">
-                          Pagado
-                        </span>
-                      )}
-                    </p>
+                    {editing?.id === loan.id ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          value={editing.name}
+                          onChange={(event) => setEditing({ id: loan.id, name: event.target.value })}
+                          className={`${inputClass} w-72`}
+                          autoFocus
+                        />
+                        <button
+                          onClick={() => handleRename(loan)}
+                          disabled={busy}
+                          className="px-3 py-2 text-sm bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                          Guardar
+                        </button>
+                        <button onClick={() => setEditing(null)} className="px-3 py-2 text-sm text-gray-600 hover:underline">
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-lg font-semibold text-gray-900">
+                        {loan.name}
+                        {loan.paidOff && (
+                          <span className="ml-3 align-middle text-xs font-medium px-2 py-1 rounded-full bg-green-100 text-green-800">
+                            Pagado
+                          </span>
+                        )}
+                        <button
+                          onClick={() => setEditing({ id: loan.id, name: loan.name })}
+                          className="ml-3 align-middle text-sm font-normal text-indigo-700 hover:underline"
+                        >
+                          Editar nombre
+                        </button>
+                      </p>
+                    )}
                     <p className="text-sm text-gray-500">
                       {loan.lender ?? 'Entidad no indicada'}
                       {loan.contractNumber ? ` · Contrato ${loan.contractNumber}` : ''}
@@ -405,8 +482,12 @@ export function LoansManager({
                       <label className="block text-xs font-medium text-gray-600 mb-1">Importe</label>
                       <input name="amount" type="number" step="0.01" min="0.01" required className={`${inputClass} w-full`} />
                     </div>
-                    <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-md text-sm hover:bg-indigo-700">
-                      Registrar amortización
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="px-4 py-2 bg-indigo-600 text-white rounded-md text-sm hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {busy ? 'Procesando…' : 'Registrar amortización'}
                     </button>
                   </form>
                 </div>

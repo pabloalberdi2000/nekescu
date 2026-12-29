@@ -17,6 +17,22 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   }
 }
 
+// PATCH /api/loans/[id] - Cambia el nombre del préstamo.
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  try {
+    const body = await request.json();
+    const name = String(body.name ?? '').trim();
+    if (!name) return NextResponse.json({ error: 'El nombre no puede estar vacío' }, { status: 400 });
+    const [updated] = await db.update(loans).set({ name }).where(eq(loans.id, id)).returning({ id: loans.id, name: loans.name });
+    if (!updated) return NextResponse.json({ error: 'Préstamo no encontrado' }, { status: 404 });
+    return NextResponse.json(updated);
+  } catch (error) {
+    console.error('Error renaming loan:', error);
+    return NextResponse.json({ error: 'Error al cambiar el nombre' }, { status: 500 });
+  }
+}
+
 // DELETE /api/loans/[id] - Borra el préstamo, su cuadro (en cascada) y el PDF.
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
