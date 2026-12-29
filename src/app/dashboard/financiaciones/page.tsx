@@ -102,6 +102,12 @@ export default async function FinanciacionesPage({ searchParams }: { searchParam
       }
       const years = accrued.map((y) => ({ ...y, paid: paidByYear.get(y.year) ?? 0 }));
 
+      // Acumulado hasta hoy: intereses devengados desde la formalización menos todo lo pagado.
+      const accruedToDate = round(
+        accrueByYear(principal, Number(loan.annualRate), loan.startDate, applied, today).reduce((sum, y) => sum + y.interest, 0)
+      );
+      const paidTotal = round(allPayments.filter((p) => p.loanId === loan.id).reduce((sum, p) => sum + Number(p.amount), 0));
+
       const current = years.find((y) => y.year === currentYear) ?? {
         year: currentYear,
         interest: 0,
@@ -126,6 +132,9 @@ export default async function FinanciacionesPage({ searchParams }: { searchParam
         maturityDate: paymentDate(loan.startDate, loan.termMonths, loan.paymentDay),
         pendingPrincipal: pendingToday,
         paidOff: pendingToday <= 0.005,
+        accruedToDate,
+        paidTotal,
+        owedToDate: round(accruedToDate - paidTotal),
         startOfYearPending,
         amortized,
         amortizedPct: principal > 0 ? round((amortized / principal) * 100) : 0,

@@ -42,6 +42,9 @@ export interface LoanRow {
   maturityDate: string;
   pendingPrincipal: number;
   paidOff: boolean;
+  accruedToDate: number;
+  paidTotal: number;
+  owedToDate: number;
   startOfYearPending: number;
   amortized: number;
   amortizedPct: number;
@@ -198,6 +201,8 @@ export function LoansManager({
     router.refresh();
   };
 
+  const groups = groupLoansByLender(loans);
+
   return (
     <div className="space-y-6">
       <form onSubmit={handleUpload} className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -272,12 +277,64 @@ export function LoansManager({
           <p className="text-gray-600">Todavía no hay préstamos personales registrados</p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {loans.map((loan) => {
+        <div className="space-y-6">
+          {groups.map((group) => {
+            const sum = (pick: (l: LoanRow) => number) => round2(group.loans.reduce((total, l) => total + pick(l), 0));
+            return (
+              <div key={group.key} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 bg-gray-50 border-b border-gray-200">
+                  <p className="text-lg font-semibold text-gray-900">{group.label}</p>
+                  <p className="text-xs text-gray-500">
+                    {group.loans.length} {group.loans.length === 1 ? 'préstamo' : 'préstamos'}
+                  </p>
+                  <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
+                    <p className="text-xs font-semibold text-indigo-800 uppercase">Total a pagar a {group.label} (acumulado hasta hoy)</p>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-2">
+                      <div>
+                        <p className="text-xs text-gray-500 uppercase">Intereses devengados</p>
+                        <p className="font-semibold text-gray-900">{eur.format(sum((l) => l.accruedToDate))}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 uppercase">Ya pagados</p>
+                        <p className="font-semibold text-gray-900">{eur.format(sum((l) => l.paidTotal))}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 uppercase">Pendiente de pagar</p>
+                        <p className="text-lg font-bold text-indigo-900">{eur.format(sum((l) => l.owedToDate))}</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-3">
+                    <div>
+                      <p className="text-xs text-gray-500 uppercase">Capital inicial</p>
+                      <p className="font-semibold text-gray-900">{eur.format(sum((l) => l.principal))}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 uppercase">Pendiente hoy</p>
+                      <p className="font-semibold text-gray-900">{eur.format(sum((l) => l.pendingPrincipal))}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 uppercase">Intereses {currentYear}</p>
+                      <p className="font-semibold text-gray-900">{eur.format(sum((l) => l.current.interest))}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 uppercase">Pagados {currentYear}</p>
+                      <p className="font-semibold text-gray-900">{eur.format(sum((l) => l.current.paid))}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 uppercase">Pendientes de pago {currentYear}</p>
+                      <p className="font-semibold text-gray-900">
+                        {eur.format(sum((l) => l.current.interest - l.current.paid))}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="divide-y divide-gray-200">
+          {group.loans.map((loan) => {
             const interestPending = round2(loan.current.interest - loan.current.paid);
             const amortizedCurrent = round2(loan.principal - loan.current.endingPrincipal);
             return (
-              <div key={loan.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+              <div key={loan.id} className="overflow-hidden">
                 <div className="p-6 flex flex-wrap items-start justify-between gap-4">
                   <div>
                     {editing?.id === loan.id ? (
@@ -494,6 +551,10 @@ export function LoansManager({
               </div>
             );
           })}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -501,3 +562,23 @@ export function LoansManager({
 }
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
+
+// Clave de agrupación: mismo prestamista aunque cambien mayúsculas, tildes o espacios.
+const lenderKey = (lender: string | null) =>
+  (lender ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+function groupLoansByLender(loans: LoanRow[]) {
+  const map = new Map<string, { key: string; label: string; loans: LoanRow[] }>();
+  for (const loan of loans) {
+    const key = lenderKey(loan.lender) || '__sin_entidad__';
+    const group = map.get(key) ?? { key, label: loan.lender ?? 'Entidad no indicada', loans: [] };
+    group.loans.push(loan);
+    map.set(key, group);
+  }
+  return [...map.values()];
+}
