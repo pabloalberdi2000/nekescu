@@ -161,6 +161,58 @@ export function summarizeByYear(rows: ScheduleRow[], applied: AppliedPrepayment[
   return [...map.values()].sort((a, b) => a.year - b.year);
 }
 
+// Sin cuotas periódicas: los intereses se devengan cada día sobre el capital pendiente
+// (base actual/365) y el capital sólo baja con las amortizaciones anticipadas, en su fecha.
+export interface AccrualYear {
+  year: number;
+  interest: number;
+  prepaid: number;
+  endingPrincipal: number;
+}
+
+export function accrueByYear(
+  principal: number,
+  annualRate: number,
+  startDate: string,
+  prepayments: AppliedPrepayment[],
+  endDate: string
+): AccrualYear[] {
+  const DAY = 24 * 60 * 60 * 1000;
+  const events = new Map<string, number>();
+  for (const p of prepayments) events.set(p.date, (events.get(p.date) ?? 0) + p.amount);
+
+  const years = new Map<number, AccrualYear>();
+  const yearOf = (year: number) => {
+    const current = years.get(year) ?? { year, interest: 0, prepaid: 0, endingPrincipal: principal };
+    years.set(year, current);
+    return current;
+  };
+
+  let balance = principal;
+  const end = Date.parse(`${endDate}T00:00:00Z`);
+  for (let t = Date.parse(`${startDate}T00:00:00Z`); t <= end; t += DAY) {
+    const iso = new Date(t).toISOString().slice(0, 10);
+    const entry = yearOf(Number(iso.slice(0, 4)));
+    if (balance > 0) entry.interest += (balance * annualRate) / 100 / 365;
+    const event = events.get(iso);
+    if (event && balance > 0) {
+      const applied = Math.min(event, balance);
+      balance -= applied;
+      entry.prepaid += applied;
+    }
+    entry.endingPrincipal = balance;
+  }
+
+  return [...years.values()]
+    .map((y) => ({
+      year: y.year,
+      interest: round(y.interest),
+      prepaid: round(y.prepaid),
+      endingPrincipal: round(y.endingPrincipal),
+    }))
+    .sort((a, b) => a.year - b.year);
+}
+
 export interface LoanStatus {
   paidInstallments: number;
   totalInstallments: number;

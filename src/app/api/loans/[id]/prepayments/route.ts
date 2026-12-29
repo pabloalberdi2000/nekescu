@@ -11,7 +11,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const body = await request.json();
     const date = String(body.date ?? '');
     const amount = Number(body.amount);
-    const mode = String(body.mode ?? '');
+    const mode = String(body.mode ?? 'reduce_term');
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NextResponse.json({ error: 'Fecha no válida' }, { status: 400 });
     if (!(amount > 0)) return NextResponse.json({ error: 'El importe debe ser mayor que 0' }, { status: 400 });
